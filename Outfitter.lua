@@ -8491,6 +8491,9 @@ function Outfitter._ExtendedCompareTooltip:ShowCompareItem()
 		return
 	end
 
+	-- The item under the mouse, for the stat changes on each outfit's tooltip
+	self.HoveredLink = vLink
+
 	local vTooltipItemFamilyName,
 	      vTooltipItemLink,
 	      vTooltipItemQuality,
@@ -8764,9 +8767,79 @@ function Outfitter._ExtendedCompareTooltip:AddShoppingLink(pTitle, pItemName, pL
 		Outfitter:AddOutfitsUsingItemToTooltip(vTooltip, vItemInfo)
 	end
 
+	-- The game shows "+/-" stat changes only against the gear you're wearing:
+	-- add them for the outfit's item too (an option, off by default)
+	if Outfitter.Settings.Options.ShowOutfitStatChanges then
+		self:AddStatChanges(vTooltip, self.HoveredLink, pLink)
+	end
+
 	vTooltip:Show()
 
 	self.AnchorToTooltip = vTooltip
+end
+
+-- Adds what changes if pNewLink (the item under the mouse) replaces pOldLink (an
+-- outfit's item), the way the game does on the tooltip of the item you're wearing
+function Outfitter._ExtendedCompareTooltip:AddStatChanges(pTooltip, pNewLink, pOldLink)
+	local vChanges = Outfitter:GetStatChanges(pNewLink, pOldLink)
+	if not vChanges then
+		return
+	end
+
+	local vHeader = ITEM_DELTA_DESCRIPTION
+	if type(vHeader) ~= "string" or vHeader == "" then
+		vHeader = "If you replace this item, the following stat changes will occur:"
+	end
+
+	pTooltip:AddLine(" ")
+	pTooltip:AddLine(vHeader, NORMAL_FONT_COLOR.r, NORMAL_FONT_COLOR.g, NORMAL_FONT_COLOR.b, true)
+
+	for _, vChange in ipairs(vChanges) do
+		local vColor = vChange.Amount > 0 and GREEN_FONT_COLOR or RED_FONT_COLOR
+		pTooltip:AddLine(vChange.Text, vColor.r, vColor.g, vColor.b)
+	end
+end
+
+-- Returns a sorted list of { Text = "+5 Intellect", Amount = 5 } for the stats that change
+-- when pNewLink replaces pOldLink, gains first, or nil if nothing changes or the game won't say
+function Outfitter:GetStatChanges(pNewLink, pOldLink)
+	if type(pNewLink) ~= "string" or type(pOldLink) ~= "string"
+	or not C_Item or not C_Item.GetItemStatDelta then
+		return nil
+	end
+
+	local vSucceeded, vDelta = pcall(C_Item.GetItemStatDelta, pNewLink, pOldLink)
+	if not vSucceeded or type(vDelta) ~= "table"
+	or (canaccessvalue and not canaccessvalue(vDelta)) then
+		return nil
+	end
+
+	local vChanges = {}
+
+	for vStat, vAmount in pairs(vDelta) do
+		if type(vStat) == "string" and type(vAmount) == "number"
+		and (not canaccessvalue or canaccessvalue(vAmount))
+		and vAmount ~= 0 then
+			local vName = _G[vStat]
+			if type(vName) == "string" and vName ~= "" then
+				local vFormat = vAmount == math.floor(vAmount) and "%+d %s" or "%+.1f %s"
+				table.insert(vChanges, {Text = string.format(vFormat, vAmount, vName), Amount = vAmount, Name = vName})
+			end
+		end
+	end
+
+	if #vChanges == 0 then
+		return nil
+	end
+
+	table.sort(vChanges, function (pChange1, pChange2)
+		if (pChange1.Amount > 0) ~= (pChange2.Amount > 0) then
+			return pChange1.Amount > 0
+		end
+		return pChange1.Name < pChange2.Name
+	end)
+
+	return vChanges
 end
 
 function Outfitter._ExtendedCompareTooltip:ShiftTooltipDown(tooltip)

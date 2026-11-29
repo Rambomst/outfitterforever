@@ -451,6 +451,8 @@ if GetLocale() == "frFR" then
 	Outfitter.cLookColorHeader = "Barre de titre"
 	Outfitter.cLookOpenWithCharacter = "Ouvrir avec la fenêtre de personnage"
 	Outfitter.cLookOpenWithCharacterDescription = "Outfitter Forever s'ouvre chaque fois que vous ouvrez votre fenêtre de personnage."
+	Outfitter.cLookOutfitStatChanges = "Changements de caractéristiques des objets de tenue"
+	Outfitter.cLookOutfitStatChangesDescription = "Les objets de vos tenues dans une comparaison d'objets montrent aussi les changements +/- de caractéristiques, comme l'objet que vous portez. Nécessite « Tenues dans les comparaisons »."
 	Outfitter.cOpenCharacterWindow = "Ouvrez votre fenêtre de personnage (%s) et Outfitter Forever s'ouvrira avec elle. Sur WoW: Forever, un addon ne peut pas ouvrir cette fenêtre à votre place."
 	Outfitter.cMoveUp = "Monter"
 	Outfitter.cMoveDown = "Descendre"

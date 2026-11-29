@@ -27,7 +27,8 @@ local KEYS = { "cOutfitBarShowKeysLabel", "cCopyFrom", "cCopyFromTitle", "cCopyF
 	"cLookColorHighlight", "cLookPageFonts", "cLookHeadingFont", "cLookHeadingFontDescription", "cLookOutline",
 	"cLookOutlineDescription", "cLookOutlineNone", "cLookOutlineThin", "cLookOutlineThick", "cLookOutlineMono",
 	"cLookOutlineMonoOutline", "cLookShadow", "cLookShadowDescription", "cLookResetOne", "cLookResetOneDescription",
-	"cLookColorHeader", "cLookOpenWithCharacter", "cLookOpenWithCharacterDescription" }
+	"cLookColorHeader", "cLookOpenWithCharacter", "cLookOpenWithCharacterDescription",
+	"cLookOutfitStatChanges", "cLookOutfitStatChangesDescription" }
 
 -- The option cards: the bottom of the last one, measured from the window's top
 local function CardsBottom(W, O)

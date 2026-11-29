@@ -747,13 +747,43 @@ do
 		env.ShoppingTooltip2:ClearLines()
 		env.ShoppingTooltip2:Hide()
 		env.GameTooltip:SetOwner(env.UIParent, "ANCHOR_NONE")
+		W.globalStrings.ITEM_MOD_INTELLECT_SHORT = "Intellect"
+		W.globalStrings.ITEM_MOD_SPIRIT_SHORT = "Spirit"
+		W.globalStrings.ITEM_MOD_AGILITY_SHORT = "Agility"
+		W.globalStrings.ITEM_DELTA_DESCRIPTION = "If you replace this item, the following stat changes will occur:"
+		W.itemStats[1001] = { ITEM_MOD_AGILITY_SHORT = 10 }                                -- Lion Helm
+		W.itemStats[1002] = { ITEM_MOD_INTELLECT_SHORT = 5, ITEM_MOD_SPIRIT_SHORT = 2 }    -- Fishing Hat (hovered)
+		W.itemStats[1019] = { ITEM_MOD_INTELLECT_SHORT = 2.5, ITEM_MOD_SPIRIT_SHORT = 2 }  -- Lost Hat
 		env.GameTooltip:SetHyperlink(W.ItemLink(1002))
 		W.SafeCall(env.GameTooltip_ShowCompareItem, env.GameTooltip)
+		local function Lines(tooltip) return table.concat(tooltip and tooltip.__lines or {}, " / ") end
+		Check(O.Settings.Options.ShowOutfitStatChanges == nil and #names == 2
+			and not Lines(env[names[1]]):find("Intellect", 1, true),
+			"no stat changes on the outfits' comparisons until the option is on (lines: " .. Lines(env[names[1]] ) .. ")")
+		names = {}
+		O.Settings.Options.ShowOutfitStatChanges = true
+		env.GameTooltip:Hide()
+		env.GameTooltip:SetOwner(env.UIParent, "ANCHOR_NONE")
+		env.GameTooltip:SetHyperlink(W.ItemLink(1002))
+		W.SafeCall(env.GameTooltip_ShowCompareItem, env.GameTooltip)
+		O.Settings.Options.ShowOutfitStatChanges = nil
 		compare.AddShoppingLink = own
 		Check(#names == 2, "the hat is compared with the helm and the spare hat (" .. #names .. " comparisons)")
 		for _, name in ipairs(names) do
 			Check(env[name] ~= nil and env[name]:IsShown(), name .. " is the comparison tooltip just filled")
 		end
+		-- The +/- stat changes the game only shows against worn gear, for each outfit's item
+		local helmLines, hatLines = Lines(env[names[1]]), Lines(env[names[2]])
+		Check(helmLines:find("+5 Intellect / +2 Spirit / -10 Agility", 1, true) ~= nil,
+			"the helm's comparison shows the hat's stat changes, gains first (lines: " .. helmLines .. ")")
+		Check(helmLines:find("If you replace this item", 1, true) ~= nil,
+			"the stat changes have the game's heading (lines: " .. helmLines .. ")")
+		Check(hatLines:find("+2.5 Intellect", 1, true) ~= nil and not hatLines:find("Spirit", 1, true),
+			"the spare hat's comparison shows only what changes (lines: " .. hatLines .. ")")
+		for _, name in ipairs({ "ITEM_MOD_INTELLECT_SHORT", "ITEM_MOD_SPIRIT_SHORT", "ITEM_MOD_AGILITY_SHORT", "ITEM_DELTA_DESCRIPTION" }) do
+			W.globalStrings[name] = nil
+		end
+		W.itemStats = {}
 	end
 end
 env.GameTooltip:Hide()
@@ -2349,6 +2379,17 @@ do
 	Check(O:IsOpen(), "now Outfitter opens with the character window")
 	openWith:Click()
 	Check(O.Settings.Options.OpenWithCharacter == nil, "and off again")
+
+	-- Stat changes for outfit items (an option, off by default)
+	local statChanges = look.OutfitStatChanges
+	Check(statChanges and AnchoredTo(statChanges, look.Cards[2]) and not statChanges:IsOn(),
+		"Options has Stat changes for outfit items on the Tooltips page, off")
+	if statChanges then
+		statChanges:Click()
+		Check(O.Settings.Options.ShowOutfitStatChanges == true and statChanges:IsOn(), "switching it on is saved")
+		statChanges:Click()
+		Check(O.Settings.Options.ShowOutfitStatChanges == nil and not statChanges:IsOn(), "and off again")
+	end
 
 	-- A long font list scrolls instead of running off the screen
 	local media = env.LibStub:NewLibrary("LibSharedMedia-3.0", 1)

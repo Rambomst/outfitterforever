@@ -374,6 +374,7 @@ W.itemDB = {
 	[1018] = { "Heavy Shot", "INVTYPE_AMMO", "Projectile", "Bullet", 6, 3, 1, 40 },
 	[1019] = { "Lost Hat", "INVTYPE_HEAD", "Armor", "Cloth", 4, 1, 2, 30 }, -- never in the bags
 }
+W.itemStats = {}
 function W.ItemLink(id)
 	local item = W.itemDB[id]
 	if not item then return nil end
@@ -417,6 +418,15 @@ F.C_Item = {
 	GetItemCount = function() return 1 end,
 	GetItemQualityColor = function(quality) local c = F.ITEM_QUALITY_COLORS[quality] return c.r, c.g, c.b, c.colorStr end,
 	GetItemStats = function() return {} end,
+	-- W.itemStats[id] = { ITEM_MOD_..._SHORT = amount }; the delta is item 1 minus item 2
+	GetItemStatDelta = function(link1, link2)
+		local stats1 = W.itemStats[W.ItemIDFromLink(link1)] or {}
+		local stats2 = W.itemStats[W.ItemIDFromLink(link2)] or {}
+		local delta = {}
+		for stat, amount in pairs(stats1) do delta[stat] = amount - (stats2[stat] or 0) end
+		for stat, amount in pairs(stats2) do if not stats1[stat] then delta[stat] = -amount end end
+		return delta
+	end,
 	IsEquippableItem = function(item) local id = ItemID(item) return id and W.itemDB[id] and W.itemDB[id][2] ~= "" end,
 	GetItemCooldown = function() return 0, 0, 1 end,
 	GetItemSpell = function() return nil end,

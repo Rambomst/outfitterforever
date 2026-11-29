@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.11.0
+
+From a player's idea, thank you!
+
+- **New:** "Stat changes for outfit items" option on the Tooltips page of Options (off by default). When you compare an item, the comparisons with your outfits' items now also show the green and red +/- stat changes, the same way the game shows them for the item you're wearing. Handy for checking an upgrade for gear you aren't wearing right now. It needs "Outfits in item comparisons" on.
+
 ## 1.10.0
 
 From a bear tank's idea, thank you!

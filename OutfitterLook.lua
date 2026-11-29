@@ -1084,7 +1084,8 @@ local function StyleOptions(look)
 			{ "OutfitterShowHotkeyMessages", Outfitter.cShowHotkeyMessages, Outfitter.cLookHotkeyMessagesDescription } } },
 		{ Outfitter.cLookTooltips, {
 			{ "OutfitterTooltipInfo", Outfitter.cTooltipInfo, Outfitter.cLookTooltipInfoDescription },
-			{ "OutfitterItemComparisons", Outfitter.cLookItemComparisons, Outfitter.cLookItemComparisonsDescription } } },
+			{ "OutfitterItemComparisons", Outfitter.cLookItemComparisons, Outfitter.cLookItemComparisonsDescription },
+			{ "OutfitStatChanges" } } },
 		{ Outfitter.cLookQuickAccess, {
 			{ "OutfitterShowMinimapButton", Outfitter.cShowMinimapButton, Outfitter.cLookMinimapButtonDescription },
 			{ "OutfitterShowOutfitBar", Outfitter.cShowOutfitBar, Outfitter.cLookOutfitBarDescription },
@@ -1134,6 +1135,23 @@ local function StyleOptions(look)
 				switch.label:SetPoint("LEFT", switch, "RIGHT", 8, 0)
 				switch.label:SetJustifyH("LEFT")
 				look.OpenWithCharacter = switch
+				row = { widget = switch, label = switch.label }
+			elseif checkName == "OutfitStatChanges" then
+				-- "+/-" stat changes on the outfits' comparison tooltips
+				-- (Outfitter._ExtendedCompareTooltip:AddStatChanges), off by default
+				local switch = SwitchWidget(card)
+				switch:SetFrameLevel(card:GetFrameLevel() + 2)
+				switch:SetScript("OnClick", function(self)
+					PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+					Outfitter.Settings.Options.ShowOutfitStatChanges = not self:IsOn() or nil
+					self:SetOn(Outfitter.Settings.Options.ShowOutfitStatChanges)
+				end)
+				T.Tooltip(switch, Outfitter.cLookOutfitStatChanges, Outfitter.cLookOutfitStatChangesDescription)
+				switch.label = Text(switch, Outfitter.cLookOutfitStatChanges, "GameFontHighlightSmall", C.title)
+				switch.label:SetPoint("LEFT", switch, "RIGHT", 8, 0)
+				switch.label:SetJustifyH("LEFT")
+				switch:SetOn(Outfitter.Settings and Outfitter.Settings.Options.ShowOutfitStatChanges)
+				look.OutfitStatChanges = switch
 				row = { widget = switch, label = switch.label }
 			elseif checkName == "RightClick" then
 				-- What right-click on the minimap button or broker does
@@ -1738,6 +1756,7 @@ function Outfitter:ApplyLook()
 		if look.OptionsScripts then look.OptionsScripts:SetOn(not self.Settings.Options.DisableAutoSwitch) end
 		if look.RightClick then look.RightClick.Refresh() end
 		if look.OpenWithCharacter then look.OpenWithCharacter:SetOn(self.Settings.Options.OpenWithCharacter) end
+		if look.OutfitStatChanges then look.OutfitStatChanges:SetOn(self.Settings.Options.ShowOutfitStatChanges) end
 		bar:SetShown(highlight:IsShown())
 		-- The Equipment Manager tab's row is hidden when there's no tab
 		LayoutOptions(look)

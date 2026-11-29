@@ -476,6 +476,8 @@ if GetLocale() == "zhCN" then
 	Outfitter.cLookColorHeader = "标题栏"
 	Outfitter.cLookOpenWithCharacter = "随角色窗口打开"
 	Outfitter.cLookOpenWithCharacterDescription = "每次打开角色窗口时都会打开 Outfitter Forever。"
+	Outfitter.cLookOutfitStatChanges = "套装物品的属性变化"
+	Outfitter.cLookOutfitStatChangesDescription = "物品比较中的套装物品也会像你身上的物品一样显示 +/- 属性变化。需要开启“物品比较中的套装”。"
 	Outfitter.cOpenCharacterWindow = "打开你的角色窗口（%s），Outfitter Forever 会随之打开。在 WoW: Forever 中，插件无法替你打开该窗口。"
 	Outfitter.cMoveUp = "上移"
 	Outfitter.cMoveDown = "下移"

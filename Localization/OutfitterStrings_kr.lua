@@ -355,6 +355,8 @@ if GetLocale() == "koKR" then
 	Outfitter.cLookColorHeader = "제목 막대"
 	Outfitter.cLookOpenWithCharacter = "캐릭터 창과 함께 열기"
 	Outfitter.cLookOpenWithCharacterDescription = "캐릭터 창을 열 때마다 Outfitter Forever가 열립니다."
+	Outfitter.cLookOutfitStatChanges = "장비 세트 아이템의 능력치 변화"
+	Outfitter.cLookOutfitStatChangesDescription = "아이템 비교에 나오는 장비 세트 아이템도 착용 중인 아이템처럼 +/- 능력치 변화를 보여줍니다. \"아이템 비교에 장비 세트 포함\"이 필요합니다."
 	Outfitter.cOpenCharacterWindow = "캐릭터 창(%s)을 열면 Outfitter Forever도 함께 열립니다. WoW: Forever에서는 애드온이 이 창을 대신 열 수 없습니다."
 	Outfitter.cMoveUp = "위로 이동"
 	Outfitter.cMoveDown = "아래로 이동"

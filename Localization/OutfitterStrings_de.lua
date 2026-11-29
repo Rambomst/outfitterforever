@@ -337,6 +337,8 @@ if GetLocale() == "deDE" then
 	Outfitter.cLookColorHeader = "Kopfleiste"
 	Outfitter.cLookOpenWithCharacter = "Mit dem Charakterfenster öffnen"
 	Outfitter.cLookOpenWithCharacterDescription = "Outfitter Forever öffnet sich immer, wenn du dein Charakterfenster öffnest."
+	Outfitter.cLookOutfitStatChanges = "Werteänderungen für Outfit-Gegenstände"
+	Outfitter.cLookOutfitStatChangesDescription = "Die Gegenstände deiner Outfits im Gegenstandsvergleich zeigen auch die +/- Werteänderungen, wie der Gegenstand, den du trägst. Benötigt „Outfits im Gegenstandsvergleich“."
 	Outfitter.cOpenCharacterWindow = "Öffne dein Charakterfenster (%s), dann öffnet sich Outfitter Forever mit. In WoW: Forever kann ein Addon dieses Fenster nicht für dich öffnen."
 	Outfitter.cMoveUp = "Nach oben"
 	Outfitter.cMoveDown = "Nach unten"

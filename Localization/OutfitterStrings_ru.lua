@@ -468,6 +468,8 @@ if GetLocale() == "ruRU" then
 	Outfitter.cLookColorHeader = "Заголовок"
 	Outfitter.cLookOpenWithCharacter = "Открывать с окном персонажа"
 	Outfitter.cLookOpenWithCharacterDescription = "Outfitter Forever открывается каждый раз, когда вы открываете окно персонажа."
+	Outfitter.cLookOutfitStatChanges = "Изменения характеристик для предметов комплектов"
+	Outfitter.cLookOutfitStatChangesDescription = "Предметы ваших комплектов при сравнении тоже показывают изменения характеристик +/-, как надетый предмет. Нужен параметр «Комплекты в сравнении»."
 	Outfitter.cOpenCharacterWindow = "Откройте окно персонажа (%s), и Outfitter Forever откроется вместе с ним. В WoW: Forever аддон не может открыть это окно за вас."
 	Outfitter.cMoveUp = "Переместить вверх"
 	Outfitter.cMoveDown = "Переместить вниз"
