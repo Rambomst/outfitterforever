@@ -1267,6 +1267,13 @@ end
 function Outfitter._InventoryCache:CompiledUnusedItemsList()
 	-- Reset all the in-use flags in the cache
 	self:ResetIgnoreItemFlags()
+	-- Forever: and the used-in-outfit flags, or an item stays out of the list
+	-- after its outfit is deleted or changed
+	for vCode, vFamilyItems in pairs(self.ItemsByCode) do
+		for vIndex, vItem in ipairs(vFamilyItems) do
+			vItem.UsedInOutfit = nil
+		end
+	end
 
 	-- Iterate the outfits and mark all their items as in-use
 	for vCategoryID, vOutfits in pairs(gOutfitter_Settings.Outfits) do
@@ -1289,8 +1296,26 @@ function Outfitter._InventoryCache:CompiledUnusedItemsList()
 	-- Look for items which aren't marked as in-use
 	local vUnusedItems = nil
 	for vCode, vFamilyItems in pairs(self.ItemsByCode) do
+		-- Forever: arrows and bullets are one entry per kind, not one per stack,
+		-- and none if an outfit uses that kind (it marks only one stack in-use)
+		local vAmmoListed = false
 		for vIndex, vOutfitItem in ipairs(vFamilyItems) do
-			if not vOutfitItem.UsedInOutfit
+			if vOutfitItem.InvType == "INVTYPE_AMMO" then
+				if vOutfitItem.UsedInOutfit then
+					vAmmoListed = true
+				end
+			end
+		end
+
+		for vIndex, vOutfitItem in ipairs(vFamilyItems) do
+			local vSkip = false
+			if vOutfitItem.InvType == "INVTYPE_AMMO" then
+				vSkip = vAmmoListed
+				vAmmoListed = true
+			end
+
+			if not vSkip
+			and not vOutfitItem.UsedInOutfit
 			and Outfitter.cIgnoredUnusedItems[vOutfitItem.Code] == nil then
 				if not vUnusedItems then
 					vUnusedItems = {}

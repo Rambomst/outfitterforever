@@ -262,7 +262,43 @@ do
 	O:RemoveOutfit(naked)
 	W.Tick(3)
 	Check(#W.uiErrors == 0 or not tostring(W.uiErrors[#W.uiErrors]):find("Ammo"), "no ammo errors (" .. tostring(W.uiErrors[#W.uiErrors]) .. ")")
+
+	-- Odds 'n Ends: one row per kind of ammo, not one per stack, and none for ammo an outfit uses
+	local extra = {}
+	for i = 1, 3 do
+		local slot = W.FreeBagSlot()
+		W.bags[slot.bag] = W.bags[slot.bag] or {}
+		W.bags[slot.bag][slot.bagSlot] = { id = 1017, count = 200 }
+		extra[i] = slot
+	end
+	W.Fire("BAG_UPDATE", 0)
+	W.Tick(3)
+	local function UnusedCount(code)
+		local cache = O:GetInventoryCache()
+		cache:CompiledUnusedItemsList()
+		local n = 0
+		for _, item in ipairs(cache.UnusedItems or {}) do
+			if item.Code == code then n = n + 1 end
+		end
+		return n
+	end
+	local function UsesAmmo(code)
+		for _, outfits in pairs(O.Settings.Outfits) do
+			for _, outfit in ipairs(outfits) do
+				local item = outfit:GetItem("AmmoSlot")
+				if item and item.Code == code then return true end
+			end
+		end
+	end
+	Check(UsesAmmo(1018) and UnusedCount(1018) == 0, "bullets an outfit uses aren't in Odds 'n Ends (" .. UnusedCount(1018) .. ")")
 	O:DeleteOutfit(gun)
+	W.Tick(1)
+	local arrowsUsed = UsesAmmo(1017)
+	Check(UnusedCount(1017) == (arrowsUsed and 0 or 1), "four stacks of arrows are " .. (arrowsUsed and "not" or "one row") .. " in Odds 'n Ends (" .. UnusedCount(1017) .. ")")
+	Check(UnusedCount(1018) == (UsesAmmo(1018) and 0 or 1), "unused bullets are one row in Odds 'n Ends (" .. UnusedCount(1018) .. ")")
+	for _, slot in ipairs(extra) do W.bags[slot.bag][slot.bagSlot] = nil end
+	W.Fire("BAG_UPDATE", 0)
+	W.Tick(3)
 	O:DeleteOutfit(naked)
 	W.Tick(1)
 end

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.11.1
+
+From a player's idea, thank you!
+
+- **Changed:** arrows and bullets in Odds 'n Ends now show as one line per kind instead of one line for every stack. Ammo that one of your outfits uses isn't listed there at all.
+- **Fixed:** an item from an outfit you deleted or changed now shows up in Odds 'n Ends straight away, instead of only after your bags changed.
+
 ## 1.11.0
 
 From a player's idea, thank you!
