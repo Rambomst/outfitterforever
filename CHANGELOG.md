@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.11.2
+
+From a player's report, thank you!
+
+- **Fixed:** the ranged slot (idols, librams, totems, bows, guns, wands and thrown weapons) could be missing its checkbox when editing an outfit, so a Druid's idol was never part of an outfit and never swapped. The checkbox is always there now.
+
 ## 1.11.1
 
 From a player's idea, thank you!

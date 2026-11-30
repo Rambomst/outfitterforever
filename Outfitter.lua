@@ -5578,8 +5578,9 @@ function Outfitter:Initialize()
 		self.cSlotIDs[vInventorySlot] = vSlotID
 		self.cSlotIDToInventorySlot[vSlotID] = vInventorySlot
 	end
-	-- Make sure the ranged slot checkbox is not visible in classic pandaria/mainline (Forever has the slot)
-	if (IsMainline and not IsForever) or IsClassicPandaria then
+	-- Make sure the ranged slot checkbox is not visible in classic pandaria/mainline.
+	-- Forever has the slot (bows, wands, idols, librams, totems) whatever expansion level it reports
+	if not IsForever and (IsMainline or IsClassicPandaria) then
 		if _G["OutfitterEnableRangedSlot"] then
 			OutfitterEnableRangedSlot:Hide()
 		end

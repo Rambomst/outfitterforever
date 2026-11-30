@@ -78,6 +78,7 @@ W.Tick(3)
 Check(env.Outfitter.Initialized, "Outfitter initialized")
 Check(env.Outfitter.cSlotIDs and env.Outfitter.cSlotIDs.RangedSlot == 18, "the ranged slot is managed")
 Check(env.Outfitter.cInvTypeToSlotName.INVTYPE_RANGED.SlotName == "RangedSlot", "bows go in the ranged slot")
+Check(env.Outfitter.cInvTypeToSlotName.INVTYPE_RELIC.SlotName == "RangedSlot", "idols, librams and totems go in the ranged slot")
 
 local O = env.Outfitter
 
@@ -93,6 +94,8 @@ Check(AnchoredTo(env.OutfitterButton, env.CharacterFrame.RightPaneToggleButton),
 Check(AnchoredTo(env.OutfitterFrame, env.CharacterFrameModeTab1), "Outfitter window opens right of the character tabs")
 Check(env.OutfitterEnableRangedSlot ~= nil, "the ranged slot has an outfit checkbox")
 Check(env.OutfitterEnableRangedSlot and env.OutfitterEnableRangedSlot.SlotName == "RangedSlot", "the checkbox is for the ranged slot")
+Check(env.OutfitterEnableRangedSlot and env.OutfitterEnableRangedSlot:IsShown(), "the ranged slot checkbox isn't hidden (druid idols, librams, totems, bows)")
+Check(env.OutfitterEnableAmmoSlot and env.OutfitterEnableAmmoSlot:IsShown(), "the ammo slot checkbox isn't hidden")
 
 ----------------------------------------
 Step("open the character window and Outfitter")
