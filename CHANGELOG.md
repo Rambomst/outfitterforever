@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.4
+
+- **Fixed:** ArkInventory rules like `outfit("Resto")` didn't find Outfitter Forever's outfits (ArkInventory looked for an addon called "Outfitter"). They work now, and the bags sort again when you add, change, rename or delete an outfit. ItemRack and Equipment Manager sets still work in the same rule.
+
 ## 1.11.3
 
 - **Fixed:** generating or rebuilding an outfit for a stat other than Strength, Agility, Stamina, Intellect or Spirit said "no items with that stat were found". Spell Healing, Spell Damage, Spell Power, Attack Power, armor, hit, crit, dodge, parry, block, defense, mana and health regeneration, resistances and item level are all read from your gear now, including "Equip:" lines like "Increases healing done by up to 15". Attack Power and Ranged Attack Power are in the stat list too.

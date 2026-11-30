@@ -1855,6 +1855,63 @@ do
 end
 
 ----------------------------------------
+Step("ArkInventory's outfit() rule knows Outfitter's outfits")
+-- Reported: outfit("Resto") in an ArkInventory rule matched nothing. Its own
+-- Outfitter support waits for an addon called "Outfitter"; this one registers
+-- the rule function itself. A small ArkInventory, as its rules module has it.
+do
+	local cleared, original = 0, 0
+	local ark = {
+		Object = {},
+		Environment = {},
+		ItemCacheClear = function() cleared = cleared + 1 end,
+	}
+	ark.Environment.outfit = function(...) original = original + 1 return false end
+	function ark.Register(addon, name, func, overwrite)
+		name = name:lower()
+		if not overwrite and ark.Environment[name] then return false end
+		ark.registeredBy = addon:GetName()
+		ark.Environment[name] = func
+		return true
+	end
+	local builtIn = ark.Environment.outfit
+	Check(not O.ArkInventory.Registered, "nothing is registered while ArkInventory isn't there")
+	rawset(env, "ArkInventoryRules", ark) -- another addon's globals, not Outfitter's
+	rawset(env, "ArkInventory", { Global = { Location = { [1] = {}, [3] = { isOffline = true } } } })
+	W.Fire("ADDON_LOADED", "ArkInventoryRules")
+	Check(O.ArkInventory.Registered and ark.Environment.outfit ~= builtIn and ark.registeredBy == "OutfitterForever",
+		"Outfitter's outfit() replaces ArkInventory's when its rules load")
+	local outfit = ark.Environment.outfit
+	local resto = MakeOutfit("Resto", { HeadSlot = 1002 })
+	Check(cleared > 0, "a new outfit makes ArkInventory sort the bags again")
+	local function Check1(id, loc, ...)
+		ark.Object.h, ark.Object.loc_id = W.ItemLink(id), loc or 1
+		return outfit(...)
+	end
+	Check(Check1(1002, nil, "Resto") == true, "outfit(\"Resto\") matches the outfit's hat")
+	Check(Check1(1002, nil, " resto ") == true, "the name in any case, with spaces around it")
+	Check(Check1(1002, nil, "Other", "Resto") == true, "any of several names")
+	Check(Check1(1002, nil) == true, "outfit() with no name: in any outfit")
+	local before = original
+	Check(Check1(1016, nil, "Resto") == false and original == before + 1,
+		"an item not in it: ArkInventory's own check (ItemRack, Equipment Manager) gets a say")
+	Check(Check1(1002, 3, "Resto") == false, "another character's bags aren't matched")
+	O:DeleteOutfit(resto)
+	Check(Check1(1002, nil, "Resto") == false, "a deleted outfit matches nothing")
+	local real = O.GetOutfitsUsingItem
+	O.GetOutfitsUsingItem = function() error("boom") end
+	local ok = pcall(Check1, 1002, nil, "Resto")
+	O.GetOutfitsUsingItem = real
+	Check(ok, "an error in Outfitter doesn't break ArkInventory's rules")
+	W.Fire("ADDON_LOADED", "ArkInventoryRules")
+	Check(ark.Environment.outfit == outfit, "registered once")
+	ark.Object.h = nil
+	rawset(env, "ArkInventoryRules", nil)
+	rawset(env, "ArkInventory", nil)
+end
+NoErrors()
+
+----------------------------------------
 Step("the Outfits and Options panels have a plain background")
 do
 	Check(env.OutfitterMainFrameBackground == nil, "no logo behind the outfit list")
