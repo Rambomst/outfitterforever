@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.11.3
+
+- **Fixed:** generating or rebuilding an outfit for a stat other than Strength, Agility, Stamina, Intellect or Spirit said "no items with that stat were found". Spell Healing, Spell Damage, Spell Power, Attack Power, armor, hit, crit, dodge, parry, block, defense, mana and health regeneration, resistances and item level are all read from your gear now, including "Equip:" lines like "Increases healing done by up to 15". Attack Power and Ranged Attack Power are in the stat list too.
+- **Fixed:** the Outfits / Options / Display tabs at the top of the window could show no names when you use a font of your own. The text is drawn again once the font has loaded.
+- **Fixed:** after any error in a delayed task, Outfitter's other delayed tasks stopped for the rest of the session.
+
 ## 1.11.2
 
 From a player's report, thank you!

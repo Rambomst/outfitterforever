@@ -398,6 +398,36 @@ local function SizeText(region, factor)
 	end
 end
 
+-- Text drawn again in its own font, a moment after a window or dialog shows.
+-- The game loads a font file only once something on screen uses it, and text
+-- given that font before then stays blank until it's set again. Text that's
+-- set once (the tabs under the header) was left blank when the window first
+-- opened in a font of your own (1.11.3); text set on every update (the outfit
+-- list) came back by itself.
+local function RedrawText(frame)
+	if not frame then return end
+	for _, region in ipairs({ frame:GetRegions() }) do
+		if region:GetObjectType() == "FontString" then
+			local text = region:GetText()
+			if text and text ~= "" then
+				region:SetText("")
+				region:SetText(text)
+			end
+		end
+	end
+	for _, child in ipairs({ frame:GetChildren() }) do RedrawText(child) end
+end
+
+local function RedrawTextSoon(frame)
+	local settings = DisplaySettings()
+	if not frame or not (settings.Font or settings.HeadingFont) then return end
+	for _, delay in ipairs({ 0.3, 1.5 }) do
+		Outfitter.SchedulerLib:ScheduleTask(delay, function()
+			if frame:IsShown() then RedrawText(frame) end
+		end)
+	end
+end
+
 local function SizeTextIn(frame, factor)
 	if not frame then return end
 	factor = factor or TextScale()
@@ -457,6 +487,7 @@ local function DisplayDialog(dialog)
 	SizeTextIn(dialog)
 	DarkTextIn(dialog)
 	FitEdges()
+	RedrawTextSoon(dialog)
 end
 
 -- The game's UI scale or screen size changed: every edge to a pixel again
@@ -1749,6 +1780,7 @@ function Outfitter:ApplyLook()
 	StyleDisplay(look)
 	ApplyDisplaySoon(look)
 	DarkTextIn(frame)
+	frame:HookScript("OnShow", function() RedrawTextSoon(frame) end)
 
 	-- Keep the switches and the selected row's bar in step with Outfitter's own updates
 	local function Refresh()

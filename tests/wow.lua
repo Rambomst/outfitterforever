@@ -186,6 +186,11 @@ function Frame:IsVisible()
 end
 
 function W.FireShow(frame)
+	if W.lazyFonts then
+		for _, region in ipairs(frame.__regions or {}) do
+			if region.__blank and region.__shown and region.__font then W.loadedFonts[region.__font[1]] = true end
+		end
+	end
 	if frame.__scripts.OnShow then SafeCall(frame.__scripts.OnShow, frame) end
 	for _, child in ipairs(frame.__children) do
 		if child.__shown and child.__isframe then W.FireShow(child) end
@@ -324,6 +329,7 @@ function Frame:SetText(text)
 	end
 	self.__text = text
 	if self.__fontString then self.__fontString.__text = text end
+	if self.__blank and self.__font and W.loadedFonts[self.__font[1]] then self.__blank = nil end
 end
 function Frame:SetFormattedText(format, ...) self:SetText(string.format(format, ...)) end
 function Frame:GetText() return self.__text end
@@ -354,7 +360,16 @@ function Frame:SetFont(file, size, flags)
 		return false
 	end
 	self.__font = { file, size, flags or "" }
+	-- W.lazyFonts: as in game, a font file loads only once something on screen
+	-- uses it, and text given it before then stays blank until set again
+	if W.lazyFonts and not W.loadedFonts[file] then
+		self.__blank = true
+		if self:IsVisible() then W.loadedFonts[file] = true end
+	end
 	return true
+end
+function W.TextDrawn(fs)
+	return fs:IsVisible() and not fs.__blank and (fs:GetText() or "") ~= ""
 end
 function Frame:GetFontObject() return self.__fontObject end
 function Frame:SetFontObject(font) self.__fontObject = font self.__font = nil end
@@ -809,6 +824,7 @@ end
 ----------------------------------------
 -- Globals
 ----------------------------------------
+W.loadedFonts = {}
 W.warnings = {}
 function W.Warn(message)
 	W.warnings[message] = true

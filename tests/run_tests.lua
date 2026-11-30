@@ -2614,6 +2614,110 @@ end
 NoErrors()
 
 ----------------------------------------
+Step("every stat in the Generate Outfit menu is read from Forever's tooltips")
+-- Reported in 1.11.2: generating an outfit for Spell Healing said no items had
+-- it, while wearing Naga Battle Gloves ("Equip: Increases healing done by up
+-- to 15 and damage done by up to 5 for all magical spells and effects.").
+-- Only the "+N Stat" base stats were read; every other stat found nothing.
+do
+	W.globalStrings.ITEM_SPELL_TRIGGER_ONEQUIP = "Equip:"
+	local tooltip = O.TooltipLib:SharedTooltip()
+	local function Read(lines)
+		tooltip:ClearLines()
+		for i, line in ipairs(lines) do
+			tooltip:AddLine(line)
+			env[tooltip:GetName() .. "TextLeft" .. i]:SetText(line)
+		end
+		return O.TooltipLib:StatsForTooltip(tooltip)
+	end
+	-- Tooltip lines as the game shows them (from players' screenshots where marked)
+	local samples = {
+		{ "Equip: Increases healing done by up to 15 and damage done by up to 5 for all magical spells and effects.",
+			{ ITEM_MOD_SPELL_HEALING_DONE_SHORT = 15, ITEM_MOD_SPELL_DAMAGE_DONE_SHORT = 5 } }, -- screenshot
+		{ "Equip: Increases damage and healing done by magical spells and effects by up to 16.",
+			{ ITEM_MOD_SPELL_HEALING_DONE_SHORT = 16, ITEM_MOD_SPELL_DAMAGE_DONE_SHORT = 16 } }, -- screenshot
+		{ "Equip: Increases healing done by spells and effects by up to 22.", { ITEM_MOD_SPELL_HEALING_DONE_SHORT = 22 } },
+		{ "Equip: +6 Attack Power.", { ITEM_MOD_ATTACK_POWER_SHORT = 6 } }, -- screenshot
+		{ "Equip: +24 ranged Attack Power.", { ITEM_MOD_RANGED_ATTACK_POWER_SHORT = 24 } },
+		{ "106 Armor", { ITEM_MOD_EXTRA_ARMOR_SHORT = 106 } }, -- screenshot
+		{ "Equip: Increases spell power by 9.", { ITEM_MOD_SPELL_POWER_SHORT = 9 } },
+		{ "Equip: Improves your chance to get a critical strike with spells by 1%.", { ITEM_MOD_CRIT_SPELL_RATING_SHORT = 1 } },
+		{ "Equip: Improves your chance to hit with spells by 2%.", { ITEM_MOD_HIT_SPELL_RATING_SHORT = 2 } },
+		{ "Equip: Improves your chance to get a critical strike by 1%.", { ITEM_MOD_CRIT_RATING_SHORT = 1 } },
+		{ "Equip: Improves your chance to hit by 1%.", { ITEM_MOD_HIT_RATING_SHORT = 1 } },
+		{ "Equip: Increases your chance to dodge an attack by 1%.", { ITEM_MOD_DODGE_RATING_SHORT = 1 } },
+		{ "Equip: Increases your chance to parry an attack by 1%.", { ITEM_MOD_PARRY_RATING_SHORT = 1 } },
+		{ "Equip: Increases your chance to block attacks with a shield by 2%.", { ITEM_MOD_BLOCK_RATING_SHORT = 2 } },
+		{ "Equip: Increased Defense +7.", { ITEM_MOD_DEFENSE_SKILL_RATING_SHORT = 7 } },
+		{ "Equip: Restores 4 mana per 5 sec.", { ITEM_MOD_POWER_REGEN0_SHORT = 4 } },
+		{ "Equip: Restores 3 health per 5 sec.", { ITEM_MOD_HEALTH_REGEN_SHORT = 3 } },
+		{ "Equip: Increases your attack speed by 1%.", { ITEM_MOD_HASTE_RATING_SHORT = 1 } },
+		{ "+20 Mana", { ITEM_MOD_MANA_SHORT = 20 } },
+	}
+	local realStatsForLink = O.TooltipLib.StatsForLink
+	local current
+	O.TooltipLib.StatsForLink = function(lib, link) return Read(current) end
+	local found = {}
+	for _, sample in ipairs(samples) do
+		current = { "Test Item", "Soulbound", "+4 Stamina", sample[1], "Durability 75 / 75" }
+		local values = O.ItemStatsLib:statsForLink(W.ItemLink(1002)).values
+		for name, amount in pairs(sample[2]) do
+			Check(values[env[name]] == amount, sample[1] .. " gives " .. name .. " " .. amount
+				.. " (got " .. tostring(values[env[name]]) .. ")")
+			local stat = O:GetStatByID(env[name])
+			Check(stat ~= nil, name .. " is in the menu")
+			if stat and stat:GetUncachedItemScore({ Link = W.ItemLink(1002) }) == amount then found[env[name]] = true end
+		end
+	end
+	current = { "Barbaric Harness", "+7 Strength", "Enchanted: Stamina +3 and Armor +24" } -- screenshot
+	local values = O.ItemStatsLib:statsForLink(W.ItemLink(1002)).values
+	Check(values[env.ITEM_MOD_EXTRA_ARMOR_SHORT] == nil, "an enchant's line isn't read as the item's own")
+	-- Resistances: "+10 Fire Resistance" under the stat menu's ID ("Fire")
+	Check(Read({ "+10 RESISTANCE2_NAME Resistance" }) ~= nil
+		and O.ItemStatsLib.statNormalization["RESISTANCE2_NAME Resistance"] == "RESISTANCE2_NAME", "resistance lines")
+	for _, id in ipairs({ "RESISTANCE2_NAME", "RESISTANCE3_NAME", "RESISTANCE4_NAME", "RESISTANCE5_NAME", "RESISTANCE6_NAME" }) do
+		found[id] = O.ItemStatsLib.statNormalization[id .. " Resistance"] == id or nil
+	end
+	-- Base stats are read as STA etc. (tested above); item level comes from the item's info
+	for _, id in ipairs({ "STA", "STR", "INT", "AGI", "SPI", "TOTAL_STATS" }) do found[id] = true end
+	current = { "Test Item" }
+	local level = O:GetStatByID("ITEM_LEVEL"):GetUncachedItemScore({ Link = W.ItemLink(1002) })
+	found.ITEM_LEVEL = (level or 0) > 0 or nil
+	-- Every stat the menu offers can be found on some item
+	for _, category in ipairs(O.StatCategories) do
+		if category.GetNumStats and category.CategoryID ~= "Pawn" and category.CategoryID ~= "WeightsWatcher"
+		and category.CategoryID ~= "TankPoints" then
+			for index = 1, category:GetNumStats() do
+				local id = category:GetIndexedStat(index).ID
+				Check(found[id], "the menu's " .. tostring(id) .. " is read from some tooltip line")
+			end
+		end
+	end
+
+	-- Generating an outfit for Spell Healing picks the item with it
+	local healing = env.ITEM_MOD_SPELL_HEALING_DONE_SHORT
+	O.TooltipLib.StatsForLink = function(lib, link)
+		if W.ItemIDFromLink(link) == 1002 then return Read(samples[1][1] and { samples[1][1] }) end
+		return {}
+	end
+	local cache = O:GetInventoryCache()
+	local function ClearScores()
+		for _, items in pairs(cache.ItemsBySlot) do
+			for _, item in ipairs(items) do item.ScoreCache = nil end
+		end
+	end
+	ClearScores()
+	local outfit = O:GenerateSmartOutfit("Test healing", { { StatID = healing } }, cache, true)
+	local head = outfit and outfit:GetItems().HeadSlot
+	Check(head and head.Code == 1002, "an outfit for Spell Healing has the healing item")
+	O.TooltipLib.StatsForLink = realStatsForLink
+	ClearScores()
+	tooltip:ClearLines()
+	W.globalStrings.ITEM_SPELL_TRIGGER_ONEQUIP = nil
+end
+NoErrors()
+
+----------------------------------------
 -- Tooltip lines the game hides from addons (the minimap's mouseover tooltip,
 -- seen right after login: "attempt to index local 'vTextString' (a secret
 -- string value)" from the Mining script)
@@ -2678,6 +2782,50 @@ do
 
 	for _, name in ipairs({ "OFSecretTipTextLeft1", "OFSecretTipTextLeft2", "OFSecretTip2TextLeft1" }) do env[name] = nil end
 end
+----------------------------------------
+Step("a scheduled task that errors doesn't stop the others")
+-- One error left the scheduler marked as running, so nothing scheduled ran
+-- again that session (the font re-apply after login among them)
+do
+	local ran = false
+	O.SchedulerLib:ScheduleTask(0.1, function() error("test error") end)
+	O.SchedulerLib:ScheduleTask(0.2, function() ran = true end)
+	W.Tick(0.5)
+	Check(ran, "the task after the error still ran")
+	Check(not O.SchedulerLib.OnUpdateRunning, "the scheduler isn't left running")
+	Check(tostring(W.errors[#W.errors]):find("test error", 1, true) ~= nil, "the error is still reported")
+	reportedErrors = #W.errors   -- that error was the point
+end
+
+----------------------------------------
+Step("headings show when the window opens in a font of your own")
+-- Reported in 1.11.2: the tabs under the header were sometimes empty. The game
+-- loads a font only once something on screen uses it; the tabs were given the
+-- heading font while the window was closed and never set again.
+do
+	local look = env.OutfitterFrame.Look
+	if O:IsOpen() then O:ToggleOutfitterFrame() end
+	W.Tick(2)
+	W.lazyFonts = true
+	local display = env.gOutfitter_GlobalSettings.Display
+	display.Font, display.HeadingFont = "Fonts\\Lazy1.ttf", "Fonts\\Lazy2.ttf"
+	look.TextSize.Box:GetScript("OnEnterPressed")(look.TextSize.Box)
+	W.Tick(2)
+	Check(not W.loadedFonts["Fonts\\Lazy2.ttf"], "the heading font isn't loaded while the window is closed")
+	O:ToggleOutfitterFrame()
+	W.Tick(0.5)
+	for index, tab in ipairs(look.Tabs) do
+		Check(tab.text:GetFont() == "Fonts\\Lazy2.ttf" and W.TextDrawn(tab.text),
+			"tab " .. index .. " shows its name in the heading font")
+	end
+	Check(W.TextDrawn(look.Header.text), "the header bar shows its text")
+	O:ToggleOutfitterFrame()
+	display.Font, display.HeadingFont = nil, nil
+	W.lazyFonts = nil
+	look.TextSize.Box:GetScript("OnEnterPressed")(look.TextSize.Box)
+	W.Tick(2)
+end
+
 NoErrors()
 
 for name in pairs(W.replacedBlizzardScripts) do

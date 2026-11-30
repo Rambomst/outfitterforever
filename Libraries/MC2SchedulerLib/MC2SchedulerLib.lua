@@ -175,9 +175,16 @@ function Addon.SchedulerLib:OnUpdate(pElapsed)
 		vTask.DidRun = false
 	end
 	
-	self:OnUpdate2(pElapsed)
+	-- A task that errors mustn't leave OnUpdateRunning set: every task after it
+	-- (the font re-apply after login among them) would never run again
+	local vOK, vError = pcall(self.OnUpdate2, self, pElapsed)
 	
 	self.OnUpdateRunning = false
+	self.IteratorIndex = nil
+	
+	if not vOK then
+		geterrorhandler()(vError)
+	end
 end
 
 function Addon.SchedulerLib:OnUpdate2(pElapsed)

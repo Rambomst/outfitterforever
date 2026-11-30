@@ -68,6 +68,42 @@ Addon.ItemStatsLib.statNormalization[Addon.ItemStatsLib.strings.ShadowResist] = 
 Addon.ItemStatsLib.statNormalization[Addon.ItemStatsLib.strings.ArcaneResist] = RESISTANCE6_NAME
 Addon.ItemStatsLib.statNormalization[Addon.ItemStatsLib.strings.Hit] = ITEM_MOD_HIT_RATING_SHORT
 Addon.ItemStatsLib.statNormalization[Addon.ItemStatsLib.strings.SpellHit] = ITEM_MOD_HIT_SPELL_RATING_SHORT
+-- Forever: the stats the stat menu offers, from the names TooltipLib gives the
+-- item's "Equip:" lines and from its "+N Stat" and "N Armor" lines (English).
+-- Only the base stats were read before, so every other stat found no items
+-- ("Couldn't generate an outfit because no items with that stat were found").
+do
+	local normalization = Addon.ItemStatsLib.statNormalization
+	local function Map(name, id)
+		if name and id then normalization[name] = id end
+	end
+	Map("SpellHealing", ITEM_MOD_SPELL_HEALING_DONE_SHORT)
+	Map("SpellDamage", ITEM_MOD_SPELL_DAMAGE_DONE_SHORT)
+	Map("SpellPower", ITEM_MOD_SPELL_POWER_SHORT)
+	Map("SpellCrit", ITEM_MOD_CRIT_SPELL_RATING_SHORT)
+	Map("SpellHit", ITEM_MOD_HIT_SPELL_RATING_SHORT)
+	Map("Crit", ITEM_MOD_CRIT_RATING_SHORT)
+	Map("Hit", ITEM_MOD_HIT_RATING_SHORT)
+	Map("Dodge", ITEM_MOD_DODGE_RATING_SHORT)
+	Map("Parry", ITEM_MOD_PARRY_RATING_SHORT)
+	Map("Block", ITEM_MOD_BLOCK_RATING_SHORT)
+	Map("Defense", ITEM_MOD_DEFENSE_SKILL_RATING_SHORT)
+	Map("ManaRegen", ITEM_MOD_POWER_REGEN0_SHORT)
+	Map("HealthRegen", ITEM_MOD_HEALTH_REGEN_SHORT)
+	Map("Haste", ITEM_MOD_HASTE_RATING_SHORT)
+	Map("Spell Power", ITEM_MOD_SPELL_POWER_SHORT)
+	Map("Attack Power", ITEM_MOD_ATTACK_POWER_SHORT)
+	Map("Ranged Attack Power", ITEM_MOD_RANGED_ATTACK_POWER_SHORT)
+	Map("ranged Attack Power", ITEM_MOD_RANGED_ATTACK_POWER_SHORT)
+	Map("Mana", ITEM_MOD_MANA_SHORT)
+	Map("Health", ITEM_MOD_HEALTH_SHORT)
+	Map("Armor", ITEM_MOD_EXTRA_ARMOR_SHORT)
+	-- "+10 Fire Resistance" (the stat IDs are the school names, "Fire")
+	for index = 2, 6 do
+		local school = _G["RESISTANCE" .. index .. "_NAME"]
+		if school then Map(school .. " Resistance", school) end
+	end
+end
 
 
 function Addon.ItemStatsLib:statsForBagItem(bag, slot)
@@ -105,7 +141,27 @@ end
 function Addon.ItemStatsLib._Stats:setToLink(link)
 	local stats = Addon.TooltipLib:StatsForLink(link)
 	self:setTooltipStats(stats)
+	self:addGameStats(link)
 	self:setInfoFromLink(link)
+end
+
+-- Forever: anything the tooltip lines didn't give, from the game's own list of
+-- the item's stats (keys like ITEM_MOD_SPELL_HEALING_DONE), under the stat
+-- IDs the stat menu uses (the _SHORT global strings)
+function Addon.ItemStatsLib._Stats:addGameStats(link)
+	if not link or not C_Item or not C_Item.GetItemStats then return end
+	local ok, gameStats = pcall(C_Item.GetItemStats, link)
+	if not ok or type(gameStats) ~= "table" then return end
+	for key, value in pairs(gameStats) do
+		if type(key) == "string" and type(value) == "number"
+		and not (issecretvalue and issecretvalue(value)) then
+			local name = key:match("_SHORT$") and _G[key] or _G[key .. "_SHORT"]
+			local id = type(name) == "string" and (Addon.ItemStatsLib.statNormalization[name] or name)
+			if id and self.values[id] == nil then
+				self.values[id] = value
+			end
+		end
+	end
 end
 
 function Addon.ItemStatsLib._Stats:setTooltipStats(tooltipStats)
