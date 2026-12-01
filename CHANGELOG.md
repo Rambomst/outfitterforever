@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.12.0
+
+- **New:** a Blizzard window style. Display → Colors → Window style → Blizzard gives Outfitter's window the game's own look, like the character window: metal frame, rock background, the logo in a round portrait, the red close button and red buttons. It switches straight away; pick Forever to go back. The color styles and your own colors are for the Forever style.
+
 ## 1.11.4
 
 - **Fixed:** ArkInventory rules like `outfit("Resto")` didn't find Outfitter Forever's outfits (ArkInventory looked for an addon called "Outfitter"). They work now, and the bags sort again when you add, change, rename or delete an outfit. ItemRack and Equipment Manager sets still work in the same rule.

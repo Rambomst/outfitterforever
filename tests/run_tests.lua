@@ -2428,6 +2428,56 @@ do
 end
 NoErrors()
 
+Step("the Blizzard window style")
+do
+	local look = env.OutfitterFrame.Look
+	local blizzard = look.Blizzard
+	local C = O.Theme.C
+	if not env.OutfitterFrame:IsShown() then O:ToggleOutfitterFrame() end
+	look.Tabs[3]:Click()
+	W.Tick(0.2)
+	look.DisplaySwitch[3]:Click()
+	Check(look.Swatches[1]:IsVisible() and look.WindowStyles[1]:IsVisible(), "the Colors page shows the window style and color styles")
+	Check(blizzard and not blizzard.Background:IsShown() and not blizzard.Frame:IsShown() and not blizzard.Close:IsShown(),
+		"Forever is the default: no Blizzard art")
+	Check(look.Fill:IsShown() and look.Close:IsShown() and look.Header.bg:IsShown(), "the flat panel, X and header bar show")
+	look.WindowStyles[2]:Click()
+	Check(env.gOutfitter_GlobalSettings.Display.Style == "blizzard", "Blizzard is saved")
+	Check(blizzard.Background:IsShown() and blizzard.Frame:IsShown() and blizzard.Close:IsShown(),
+		"Blizzard: rock background, metal frame and red close button at once")
+	Check(not look.Fill:IsShown() and not look.Close:IsShown() and not look.Header.bg:IsShown() and not look.Header.logo:IsShown(),
+		"the flat panel, X, header bar and its logo go")
+	Check(not look.Footer:IsShown(), "and the footer strip")
+	Check(blizzard.Portrait:GetTexture() == O.Theme.LOGO, "the logo is in the round portrait")
+	local _, _, _, tabX = look.Tabs[1]:GetPoint(1)
+	Check(tabX and tabX >= 56, "the tabs start right of the portrait (x " .. tostring(tabX) .. ")")
+	Check(look.Tabs[1].edges[1]:IsShown(), "each tab is framed")
+	Check(C.title[1] == 1 and C.title[2] == 1 and C.title[3] == 1 and C.orange[3] == 0, "Blizzard colors: white text, gold headings")
+	Check(not look.Swatches[1]:IsVisible() and not look.OwnColors.text.Chip:IsVisible(),
+		"color styles and your own colors are hidden (Forever only)")
+	local reset = look.DisplayReset
+	Check(reset.BlizzardArt and reset.BlizzardArt[2]:IsShown(), "flat buttons get Blizzard's red button art")
+	reset:GetScript("OnMouseDown")(reset)
+	Check(reset.BlizzardArt[2]:GetTexture():find("Down"), "pressed art while held")
+	reset:GetScript("OnMouseUp")(reset)
+	Check(reset.BlizzardArt[2]:GetTexture():find("Up"), "and back")
+	Check(not look.Close.BlizzardArt[2]:IsShown(), "buttons too small for it stay flat")
+	-- A /reload in Blizzard style: the colors are Blizzard's from the start
+	look.WindowStyles[1]:Click()
+	Check(env.gOutfitter_GlobalSettings.Display.Style == nil, "Forever clears the setting")
+	Check(look.Fill:IsShown() and look.Close:IsShown() and not blizzard.Frame:IsShown() and look.Swatches[1]:IsVisible(),
+		"and the flat look is back at once")
+	tabX = select(4, look.Tabs[1]:GetPoint(1))
+	Check(tabX and tabX < 5 and not look.Tabs[1].edges[1]:IsShown(), "the tabs are full width and unframed again")
+	Check(C.title[3] < 0.9, "Forever colors again")
+	look.WindowStyles[2]:Click()
+	look.DisplayReset:Click()
+	Check(env.gOutfitter_GlobalSettings.Display.Style == nil and look.Fill:IsShown(), "Reset puts the Forever style back")
+	look.Tabs[1]:Click()
+	W.Tick(0.2)
+end
+NoErrors()
+
 ----------------------------------------
 Step("player feedback on 1.6: tooltip, reopening, fonts, colors, resets")
 do

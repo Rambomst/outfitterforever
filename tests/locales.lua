@@ -18,7 +18,7 @@ local KEYS = { "cOutfitBarShowKeysLabel", "cCopyFrom", "cCopyFromTitle", "cCopyF
 	"cLookMinimapButtonDescription", "cLookOutfitBarDescription", "cLookBarSettings", "cLookBarSettingsDescription",
 	"cLookSidebarTabDescription", "cLookDisplayTab", "cLookSize", "cLookWindowSize", "cLookWindowSizeDescription", "cLookTextSize", "cLookTextSizeDescription",
 	"cLookColors", "cLookColorsDescription", "cLookColorDefault",
-	"cLookColorContrast", "cLookColorBlue", "cLookColorLight", 
+	"cLookColorContrast", "cLookColorBlue", "cLookColorLight", "cLookWindowStyle", "cLookWindowStyleDescription", 
 	"cLookReset", "cLookResetDescription", "cLookPageSize", "cLookPageColors", "cLookFont", "cLookFontDescription",
 	"cLookFontDefault", "cLookTypeSize", "cLookRightClick", "cLookRightClickDescription", "cLookRightClickOpen",
 	"cLookRightClickMenu", "cLookRightClickSwap", "cLookSwapFirst", "cLookSwapSecond", "cLookSwapNotSet", "cLookTipOpen",
