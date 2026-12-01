@@ -2449,6 +2449,16 @@ do
 		"the flat panel, X, header bar and its logo go")
 	Check(not look.Footer:IsShown(), "and the footer strip")
 	Check(blizzard.Portrait:GetTexture() == O.Theme.LOGO, "the logo is in the round portrait")
+	-- Opening the window puts it under the character sheet; the close button
+	-- has to stay above the metal frame at the new level
+	env.OutfitterFrame:SetFrameLevel(3)
+	O:OnShow()
+	local base = env.OutfitterFrame:GetFrameLevel()
+	Check(blizzard.Close:GetFrameLevel() > blizzard.Frame:GetFrameLevel() and blizzard.Frame:GetFrameLevel() == base + 50,
+		"the close button is above the metal frame after the window opens (" .. tostring(blizzard.Close:GetFrameLevel()) .. " over "
+		.. tostring(blizzard.Frame:GetFrameLevel()) .. ", window " .. tostring(base) .. ")")
+	look.Tabs[3]:Click()
+	look.DisplaySwitch[3]:Click()
 	local _, _, _, tabX = look.Tabs[1]:GetPoint(1)
 	Check(tabX and tabX >= 56, "the tabs start right of the portrait (x " .. tostring(tabX) .. ")")
 	Check(look.Tabs[1].edges[1]:IsShown(), "each tab is framed")

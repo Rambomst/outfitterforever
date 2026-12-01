@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.12.1
+
+- **Fixed:** the red close button didn't show in the Blizzard window style (the metal frame's corner was drawn over it).
+
 ## 1.12.0
 
 - **New:** a Blizzard window style. Display → Colors → Window style → Blizzard gives Outfitter's window the game's own look, like the character window: metal frame, rock background, the logo in a round portrait, the red close button and red buttons. It switches straight away; pick Forever to go back. The color styles and your own colors are for the Forever style.

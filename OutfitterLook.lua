@@ -1818,7 +1818,6 @@ end
 -- The flat panel, edges and header bar go while it's on.
 ---------------------------------------------------------------------------
 BlizzardWindow = function(frame, look)
-	local level = frame:GetFrameLevel()
 	local blizzard = {}
 	look.Blizzard = blizzard
 
@@ -1834,7 +1833,6 @@ BlizzardWindow = function(frame, look)
 	-- as in Blizzard's windows
 	local metal = CreateFrame("Frame", nil, frame)
 	metal:SetAllPoints()
-	metal:SetFrameLevel(level + 50)
 	if NineSliceUtil and NineSliceUtil.ApplyLayoutByName then
 		NineSliceUtil.ApplyLayoutByName(metal, "PortraitFrameTemplate")
 	end
@@ -1843,7 +1841,6 @@ BlizzardWindow = function(frame, look)
 	local portraitFrame = CreateFrame("Frame", nil, frame)
 	portraitFrame:SetSize(1, 1)
 	portraitFrame:SetPoint("TOPLEFT")
-	portraitFrame:SetFrameLevel(level + 51)
 	local portrait = portraitFrame:CreateTexture(nil, "OVERLAY")
 	portrait:SetSize(62, 62)
 	portrait:SetPoint("TOPLEFT", -5, 7)
@@ -1861,12 +1858,25 @@ BlizzardWindow = function(frame, look)
 	local close = CreateFrame("Button", nil, frame)
 	close:SetSize(24, 24)
 	close:SetPoint("TOPRIGHT", 1, 0)
-	close:SetFrameLevel(level + 52)
 	close:SetNormalAtlas("RedButton-Exit")
 	close:SetPushedAtlas("RedButton-exit-pressed")
 	close:SetHighlightAtlas("RedButton-Highlight", "ADD")
 	close:SetScript("OnClick", function() frame:Hide() end)
 	blizzard.Close = BlizzardOnly(close)
+
+	-- Above the window's contents, the metal frame over them, then the portrait
+	-- and close button over the metal. Again each time the window opens:
+	-- Outfitter:OnShow puts the window just under the character sheet
+	-- (SetFrameLevel), and the game then lifts these to the window's new level,
+	-- all the same, so the metal corner hid the close button (1.12.0).
+	function blizzard.Layer()
+		local base = frame:GetFrameLevel()
+		metal:SetFrameLevel(base + 50)
+		portraitFrame:SetFrameLevel(base + 51)
+		close:SetFrameLevel(base + 52)
+	end
+	blizzard.Layer()
+	hooksecurefunc(Outfitter, "OnShow", blizzard.Layer)
 
 	-- The flat window: panel, edges, header bar (its fill, edges and logo) and X
 	FlatOnly(look.Fill)
