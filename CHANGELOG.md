@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.12.2
+
+- **Fixed:** with the Gamepad UI on, after "Update to current items", "Rebuild" or "Delete" in an outfit's menu, closing the character window or backing out of a menu said "OutfitterForever has been blocked from an action only available to the Blizzard UI". Outfitter now asks these questions in its own small window instead of the game's popup. The controller moves into it: A picks a button, B answers no. Thanks patnodewf for the taint log (issue #16).
+
 ## 1.12.1
 
 - **Fixed:** the red close button didn't show in the Blizzard window style (the metal frame's corner was drawn over it).

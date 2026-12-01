@@ -1571,6 +1571,37 @@ do
 	W.Tick(0.5)
 	Check(O.outfitMenu == nil and not Has(menu), "B on the menu closes it and gives the controller back")
 
+	-- Issue #16: "Update to current items" asked in the game's StaticPopup. Opened by an
+	-- addon with the Gamepad UI on, the game's popup code ran as Outfitter and tainted the
+	-- controller's bindings: closing the character window was "blocked" from then on.
+	-- The question is asked in Outfitter's own window instead.
+	local popups = #W.popups
+	local updated = 0
+	local realSetToCurrent = O.SetOutfitToCurrent
+	O.SetOutfitToCurrent = function(self, outfit) if outfit == fishing then updated = updated + 1 end end
+	O.OutfitMenuActions.SET_CURRENT(O, fishing)
+	W.Tick(0.1)
+	local confirm = env.OutfitterForeverConfirmDialog
+	Check(#W.popups == popups, "Update to current items doesn't open the game's StaticPopup")
+	Check(confirm and confirm:IsShown() and Top() == confirm, "it asks in Outfitter's own window, which takes the controller")
+	Check(confirm and confirm.Text:GetText() == string.format(O.cConfirmSetCurrentMsg, fishing.Name),
+		"with the same question as before")
+	W.GamepadBack()
+	W.Tick(0.1)
+	Check(confirm and not confirm:IsShown() and not Has(confirm) and updated == 0, "B answers no: nothing changes, the controller is given back")
+	O.OutfitMenuActions.SET_CURRENT(O, fishing)
+	W.Tick(0.1)
+	Check(confirm.AcceptButton:GetText() == O.cSetCurrent and confirm.CancelButton:IsShown(), "its buttons are Update and Cancel")
+	confirm.AcceptButton:Click()
+	W.Tick(0.1)
+	Check(updated == 1 and not confirm:IsShown() and not Has(confirm), "Update updates the outfit and closes the window")
+	O.OutfitMenuActions.SET_CURRENT(O, fishing)
+	W.Tick(0.1)
+	confirm:Hide() -- Escape (UISpecialFrames)
+	W.Tick(0.1)
+	Check(updated == 1 and not Has(confirm), "Escape answers no")
+	O.SetOutfitToCurrent = realSetToCurrent
+
 	-- In combat the game turns addon calls away: nothing is asked then
 	W.combat = true
 	local errors = #W.errors
@@ -2944,6 +2975,12 @@ do
 end
 
 NoErrors()
+
+-- Issue #16: with the Gamepad UI on, a StaticPopup an addon opens taints the
+-- controller's bindings. Outfitter asks its questions in its own window.
+if #W.popups > 0 then
+	Fail("the addon opened the game's StaticPopup (" .. table.concat(W.popups, ", ") .. ")")
+end
 
 for name in pairs(W.replacedBlizzardScripts) do
 	Fail("the addon set (instead of hooking) the script " .. name .. " on Blizzard's frame")

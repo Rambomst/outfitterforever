@@ -364,7 +364,7 @@ end
 function Outfitter._OutfitMethods:StoreOnServer()
 	-- Just leave if there's no room
 	if C_EquipmentSet.GetNumEquipmentSets() >= MAX_EQUIPMENT_SETS_PER_PLAYER then
-		StaticPopup_Show("OUTFITTER_SERVER_FULL", MAX_EQUIPMENT_SETS_PER_PLAYER)
+		Outfitter:ShowConfirm("OUTFITTER_SERVER_FULL", MAX_EQUIPMENT_SETS_PER_PLAYER)
 		return
 	end
 

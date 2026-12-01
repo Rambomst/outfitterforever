@@ -503,7 +503,14 @@ Outfitter.cUniqueGemItemIDs =
 	[93410] = "FACET2", -- Mysterious
 }
 
-StaticPopupDialogs.OUTFITTER_CANT_RELOADUI =
+-- Outfitter's yes/no questions. They're shown in Outfitter's own window
+-- (Outfitter:ShowConfirm, OutfitterLook.lua), not the game's StaticPopup: with the
+-- Gamepad UI on, a popup an addon opens runs the game's controller code for popups
+-- as that addon, and that code taints the controller's button bindings for the rest
+-- of the session ("blocked from an action" when closing the character window).
+Outfitter.ConfirmDialogs = {}
+
+Outfitter.ConfirmDialogs.OUTFITTER_CANT_RELOADUI =
 {
 	text = Outfitter.cCantReloadUI,
 	button1 = OKAY,
@@ -515,7 +522,7 @@ StaticPopupDialogs.OUTFITTER_CANT_RELOADUI =
 	showAlert = 1,
 }
 
-StaticPopupDialogs.OUTFITTER_SERVER_FULL =
+Outfitter.ConfirmDialogs.OUTFITTER_SERVER_FULL =
 {
 	text = Outfitter.cTooManyServerOutfits,
 	button1 = OKAY,
@@ -527,7 +534,7 @@ StaticPopupDialogs.OUTFITTER_SERVER_FULL =
 	showAlert = 1,
 }
 
-StaticPopupDialogs.OUTFITTER_CANT_SET_ICON =
+Outfitter.ConfirmDialogs.OUTFITTER_CANT_SET_ICON =
 {
 	text = Outfitter.cCantSetIcon,
 	button1 = Outfitter.cChangeIcon,
@@ -540,7 +547,7 @@ StaticPopupDialogs.OUTFITTER_CANT_SET_ICON =
 	showAlert = 1,
 }
 
-StaticPopupDialogs.OUTFITTER_CONFIRM_DELETE =
+Outfitter.ConfirmDialogs.OUTFITTER_CONFIRM_DELETE =
 {
 	text = Outfitter.cConfirmDeleteMsg,
 	button1 = DELETE,
@@ -551,7 +558,7 @@ StaticPopupDialogs.OUTFITTER_CONFIRM_DELETE =
 	hideOnEscape = 1
 }
 
-StaticPopupDialogs.OUTFITTER_CONFIRM_REBUILD =
+Outfitter.ConfirmDialogs.OUTFITTER_CONFIRM_REBUILD =
 {
 	text = Outfitter.cConfirmRebuildMsg,
 	button1 = Outfitter.cRebuild,
@@ -562,7 +569,7 @@ StaticPopupDialogs.OUTFITTER_CONFIRM_REBUILD =
 	hideOnEscape = 1,
 }
 
-StaticPopupDialogs.OUTFITTER_CONFIRM_SET_CURRENT =
+Outfitter.ConfirmDialogs.OUTFITTER_CONFIRM_SET_CURRENT =
 {
 	text = Outfitter.cConfirmSetCurrentMsg,
 	button1 = Outfitter.cSetCurrent,
@@ -2005,13 +2012,13 @@ end
 function Outfitter:AskRebuildOutfit(pOutfit)
 	self.OutfitToRebuild = pOutfit
 
-	StaticPopup_Show("OUTFITTER_CONFIRM_REBUILD", self.OutfitToRebuild.Name)
+	self:ShowConfirm("OUTFITTER_CONFIRM_REBUILD", self.OutfitToRebuild.Name)
 end
 
 function Outfitter:AskSetCurrent(pOutfit)
 	self.OutfitToRebuild = pOutfit
 
-	StaticPopup_Show("OUTFITTER_CONFIRM_SET_CURRENT", self.OutfitToRebuild.Name)
+	self:ShowConfirm("OUTFITTER_CONFIRM_SET_CURRENT", self.OutfitToRebuild.Name)
 end
 
 function Outfitter:RebuildOutfit(pOutfit)
@@ -2085,7 +2092,7 @@ end
 
 function Outfitter:AskDeleteOutfit(pOutfit)
 	gOutfitter_OutfitToDelete = pOutfit
-	StaticPopup_Show("OUTFITTER_CONFIRM_DELETE", gOutfitter_OutfitToDelete.Name)
+	self:ShowConfirm("OUTFITTER_CONFIRM_DELETE", gOutfitter_OutfitToDelete.Name)
 end
 
 function Outfitter:DeleteSelectedOutfit()
@@ -3874,7 +3881,7 @@ function Outfitter:DepositOutfitUnique(pOutfit)
 	self:DepositOutfit(pOutfit, true)
 end
 
-StaticPopupDialogs.OUTFITTER_CONFIRM_RESET =
+Outfitter.ConfirmDialogs.OUTFITTER_CONFIRM_RESET =
 {
 	text = Outfitter.cConfirmResetMsg,
 	button1 = Outfitter.cReset,
@@ -3893,7 +3900,7 @@ function Outfitter:AskReset(param)
 
 	-- Ask the user if they're certain before resetting the entire addon
 	else
-		StaticPopup_Show("OUTFITTER_CONFIRM_RESET")
+		self:ShowConfirm("OUTFITTER_CONFIRM_RESET")
 	end
 end
 
@@ -5513,7 +5520,7 @@ function Outfitter:Initialize()
 	if tonumber(C_AddOns.GetAddOnMetadata("Outfitter", "X-ReloadTag")) ~= 2 then
 		OutfitterMinimapButton:Hide() -- Remove access to Outfitter so more errors don't start coming up
 		OutfitterButtonFrame:Hide()
-		StaticPopup_Show("OUTFITTER_CANT_RELOADUI")
+		self:ShowConfirm("OUTFITTER_CANT_RELOADUI")
 		return
 	end
 	--]]--

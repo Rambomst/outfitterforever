@@ -2877,6 +2877,108 @@ function Outfitter:OpenCopyFromDialog()
 	return copyDialog
 end
 
+---------------------------------------------------------------------------
+-- Yes/no questions (delete, rebuild, update to current items, reset)
+---------------------------------------------------------------------------
+-- In Outfitter's own small window, not the game's StaticPopup. With the Gamepad
+-- UI on, opening a StaticPopup from an addon runs the game's controller code for
+-- popups as that addon: it fills in the popup's controller buttons, and from then
+-- on every change to the controller's bindings (closing the character window,
+-- backing out of a menu) was "blocked" (issue #16). This window hands itself to
+-- the controller the way Outfitter's other dialogs do.
+local CONFIRM_WIDTH = 320
+
+local confirmDialog
+
+local function BuildConfirmDialog()
+	local d = CreateFrame("Frame", "OutfitterForeverConfirmDialog", UIParent)
+	d:SetSize(CONFIRM_WIDTH, 120)
+	d:SetPoint("TOP", 0, -135)
+	d:SetFrameStrata("DIALOG")
+	d:SetToplevel(true)
+	d:EnableMouse(true)
+	d:SetMovable(true)
+	d:SetClampedToScreen(true)
+	d:Hide()
+	Fill(d, C.win)
+	Border(d, C.edge)
+	table.insert(UISpecialFrames, "OutfitterForeverConfirmDialog")
+	Outfitter:UseGamepadNavigation(d, function (pDialog) pDialog:Cancel() end)
+
+	local header = CreateFrame("Frame", nil, d)
+	header:SetPoint("TOPLEFT")
+	header:SetPoint("TOPRIGHT")
+	header:SetHeight(22)
+	HeaderStrip(header, Outfitter.cTitle or "Outfitter")
+	header:FitLogo(22)
+	header:EnableMouse(true)
+	header:RegisterForDrag("LeftButton")
+	header:SetScript("OnDragStart", function() d:StartMoving() end)
+	header:SetScript("OnDragStop", function() d:StopMovingOrSizing() end)
+
+	d.Text = Text(d, "", "GameFontHighlight", C.title)
+	d.Text:SetPoint("TOPLEFT", 18, -34)
+	d.Text:SetPoint("TOPRIGHT", -18, -34)
+	d.Text:SetJustifyH("CENTER")
+	d.Text:SetWordWrap(true)
+
+	d.AcceptButton = FlatButton(d, OKAY, 110, 22)
+	d.CancelButton = FlatButton(d, CANCEL, 110, 22)
+
+	function d:Accept()
+		local info = self.Info
+		self.Info = nil
+		self:Hide()
+		if info and info.OnAccept then info.OnAccept() end
+	end
+
+	function d:Cancel()
+		local info = self.Info
+		self.Info = nil
+		self:Hide()
+		if info and info.OnCancel then info.OnCancel() end
+	end
+
+	d.AcceptButton:SetScript("OnClick", function() d:Accept() end)
+	d.CancelButton:SetScript("OnClick", function() d:Cancel() end)
+	-- Closed some other way (Escape): the same as Cancel
+	d:HookScript("OnHide", function(self)
+		if self.Info then self:Cancel() end
+	end)
+	return d
+end
+
+function Outfitter:ShowConfirm(which, textArg)
+	local info = self.ConfirmDialogs[which]
+	if not info then return end
+	confirmDialog = confirmDialog or BuildConfirmDialog()
+	local d = confirmDialog
+	-- A question already up is answered "no" first, as a new StaticPopup would replace it
+	if d:IsShown() then d:Cancel() end
+	d.Which, d.Info = which, info
+	local text = info.text or ""
+	if textArg ~= nil then text = format(text, textArg) end
+	d.Text:SetText(text)
+	d.AcceptButton:SetText(info.button1 or OKAY)
+	d.AcceptButton:ClearAllPoints()
+	d.CancelButton:ClearAllPoints()
+	if info.button2 then
+		d.CancelButton:SetText(info.button2)
+		d.CancelButton:Show()
+		d.AcceptButton:SetPoint("BOTTOMRIGHT", d, "BOTTOM", -4, 12)
+		d.CancelButton:SetPoint("BOTTOMLEFT", d, "BOTTOM", 4, 12)
+	else
+		d.CancelButton:Hide()
+		d.AcceptButton:SetPoint("BOTTOM", 0, 12)
+	end
+	DisplayDialog(d)
+	d:SetHeight(34 + math.max(14, d.Text:GetStringHeight() or 14) + 16 + 22 + 12)
+	d:Show()
+	d:Raise()
+	FitEdges()
+	return d
+end
+
 hooksecurefunc(Outfitter, "ApplyLook", function()
 	if Outfitter.CopyFromButton or not OutfitterNewButton then return end
 	-- An icon button (its name in the tooltip): the footer has no room for the
