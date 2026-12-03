@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.12.3
+
+- **Fixed:** hovering a ring, trinket or one-hand weapon while wearing two showed the outfit comparison on top of one of the game's two comparisons. It now goes after them, on whichever side has room. Thanks marsui20393 (issue #18).
+
 ## 1.12.2
 
 - **Fixed:** with the Gamepad UI on, after "Update to current items", "Rebuild" or "Delete" in an outfit's menu, closing the character window or backing out of a menu said "OutfitterForever has been blocked from an action only available to the Blizzard UI". Outfitter now asks these questions in its own small window instead of the game's popup. The controller moves into it: A picks a button, B answers no. Thanks patnodewf for the taint log (issue #16).

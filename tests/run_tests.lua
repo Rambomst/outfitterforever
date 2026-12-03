@@ -830,6 +830,82 @@ O:DeleteOutfit(spareHat)
 W.Tick(0.5)
 
 ----------------------------------------
+Step("outfit comparisons go past the game's two comparisons (issue #18)")
+-- Rings, trinkets and one-hand weapons get two comparison tooltips from the game. On the
+-- left side the second one is outermost, on the right side the first: the outfits'
+-- comparisons must go after the outermost one, never on top of either
+do
+	local compare = O.ExtendedCompareTooltip
+	local spare = MakeOutfit("Spare Hat", { HeadSlot = 1019 })
+	local function Place(frame, left, width) frame.__left, frame.__width = left, width end
+	local function ShowBoth()
+		env.ShoppingTooltip1:SetInventoryItem("player", 1) env.ShoppingTooltip1:Show()
+		env.ShoppingTooltip2:SetInventoryItem("player", 8) env.ShoppingTooltip2:Show()
+	end
+	local function Hover()
+		env.GameTooltip:Hide()
+		env.GameTooltip:SetOwner(env.UIParent, "ANCHOR_NONE")
+		env.GameTooltip:SetHyperlink(W.ItemLink(1002))
+		env.GameTooltip:Show()
+		ShowBoth()
+		W.SafeCall(env.GameTooltip_ShowCompareItem, env.GameTooltip)
+	end
+	local function FirstPoint()
+		local tip = env.OutfitterCompareTooltip1
+		if not tip or not tip:IsShown() then return nil end
+		return tip:GetPoint(1)
+	end
+
+	-- Item tooltip near the right edge: the game puts its comparisons on the left,
+	-- ShoppingTooltip1 next to it and ShoppingTooltip2 further left
+	Place(env.GameTooltip, 1500, 300)
+	Place(env.ShoppingTooltip1, 1200, 300)
+	Place(env.ShoppingTooltip2, 900, 300)
+	Hover()
+	local point, relativeTo, relativePoint = FirstPoint()
+	Check(point == "TOPRIGHT" and relativeTo == env.ShoppingTooltip2 and relativePoint == "TOPLEFT",
+		"on the left, the outfit's comparison goes left of the outermost comparison, ShoppingTooltip2 (got "
+		.. tostring(point) .. " " .. tostring(relativeTo and relativeTo:GetName()) .. " " .. tostring(relativePoint) .. ")")
+
+	-- Item tooltip near the left edge: comparisons on the right, ShoppingTooltip1 outermost
+	Place(env.GameTooltip, 50, 300)
+	Place(env.ShoppingTooltip2, 350, 300)
+	Place(env.ShoppingTooltip1, 650, 300)
+	Hover()
+	point, relativeTo, relativePoint = FirstPoint()
+	Check(point == "TOPLEFT" and relativeTo == env.ShoppingTooltip1 and relativePoint == "TOPRIGHT",
+		"on the right, the outfit's comparison goes right of the outermost comparison, ShoppingTooltip1 (got "
+		.. tostring(point) .. " " .. tostring(relativeTo and relativeTo:GetName()) .. " " .. tostring(relativePoint) .. ")")
+
+	-- No room past the game's comparisons: the other side of the item's tooltip
+	Place(env.GameTooltip, 700, 300)
+	Place(env.ShoppingTooltip1, 400, 300)
+	Place(env.ShoppingTooltip2, 100, 300)
+	Hover()
+	point, relativeTo, relativePoint = FirstPoint()
+	Check(point == "TOPLEFT" and relativeTo == env.GameTooltip and relativePoint == "TOPRIGHT",
+		"with no room past the comparisons, it goes on the item tooltip's other side (got "
+		.. tostring(point) .. " " .. tostring(relativeTo and relativeTo:GetName()) .. " " .. tostring(relativePoint) .. ")")
+
+	-- A second outfit comparison follows the first
+	local tip2 = env.OutfitterCompareTooltip2
+	if tip2 and tip2:IsShown() then
+		local p2, r2 = tip2:GetPoint(1)
+		Check(p2 == "TOPLEFT" and r2 == env.OutfitterCompareTooltip1, "the next outfit comparison follows the first")
+	end
+
+	for _, frame in ipairs({ env.GameTooltip, env.ShoppingTooltip1, env.ShoppingTooltip2 }) do
+		frame.__left, frame.__width = nil, 100
+	end
+	env.ShoppingTooltip1:ClearLines() env.ShoppingTooltip1:Hide()
+	env.ShoppingTooltip2:ClearLines() env.ShoppingTooltip2:Hide()
+	env.GameTooltip:Hide()
+	O:DeleteOutfit(spare)
+	W.Tick(0.5)
+	Check(compare ~= nil, "(outfits are in item comparisons)")
+end
+
+----------------------------------------
 Step("riding, swimming and the spirit outfit")
 local riding = MakeOutfit("Mount", { FeetSlot = 1006 })
 O:SetScriptID(riding, "Riding")

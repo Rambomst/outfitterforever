@@ -8521,16 +8521,8 @@ function Outfitter._ExtendedCompareTooltip:ShowCompareItem()
 		return
 	end
 
-	-- Figure out which direction to stack in
-	local vLeftDist = GameTooltip:GetLeft() or 0
-	local vRightDist = GetScreenWidth() - (GameTooltip:GetRight() or 0)
+	-- Append the 'used by' info on shopping tooltips
 
-	self.LeftToRight = vLeftDist < vRightDist
-
-	-- Figure out which tooltip to attach to and
-	-- append the 'used by' info on shopping tooltips
-
-	self.AnchorToTooltip = nil
 	for vIndex, vShoppingTooltip in ipairs(GameTooltip.shoppingTooltips) do
 		--local _, vShoppingLink = vShoppingTooltip:GetItem() -- orig
 		local vShoppingLink = Outfitter:GetLinkFromTooltip(vShoppingTooltip)
@@ -8540,16 +8532,11 @@ function Outfitter._ExtendedCompareTooltip:ShowCompareItem()
 			Outfitter:AddOutfitsUsingItemToTooltip(vShoppingTooltip, vShoppingItemInfo)
 			vShoppingTooltip:Show()
 		end
-
-		-- Keep the first shopping tooltip for an anchor since it's the one Blizzard positions at the end
-		if not self.AnchorToTooltip then
-			self.AnchorToTooltip = vShoppingTooltip
-		end
 	end
 
-	if not self.AnchorToTooltip then
-		self.AnchorToTooltip = GameTooltip
-	end
+	-- Figure out which tooltip to attach to and which direction to stack in
+
+	self.AnchorToTooltip, self.LeftToRight = self:FindAnchor(GameTooltip, GameTooltip.shoppingTooltips)
 
 	-- Determine which slots need to be examined
 
@@ -8605,6 +8592,50 @@ function Outfitter._ExtendedCompareTooltip:ShowCompareItem()
 		if not self:ShoppingItemIsShown(vItem.Item) then
 			self:AddShoppingLink(vItem.OutfitName, vItem.Item.Name, vItem.Link)
 		end
+	end
+end
+
+-- Returns the tooltip to put the outfits' comparisons next to, and true to stack them
+-- to the right of it (false: to the left). The game's comparisons sit on one side of the
+-- item's tooltip, and which of them is outermost depends on that side (two of them for
+-- rings, trinkets and one-hand weapons), so this goes by where they are on screen:
+-- the outermost tooltip on the side with more room left. Nothing is ever placed on top
+-- of a tooltip that's showing.
+function Outfitter._ExtendedCompareTooltip:FindAnchor(pTooltip, pShoppingTooltips)
+	local function Edges(pFrame)
+		local vSucceeded, vLeft, vRight = pcall(function () return pFrame:GetLeft(), pFrame:GetRight() end)
+		if not vSucceeded or type(vLeft) ~= "number" or type(vRight) ~= "number"
+		or (canaccessvalue and (not canaccessvalue(vLeft) or not canaccessvalue(vRight))) then
+			return nil
+		end
+		return vLeft, vRight
+	end
+
+	local vLeftMost, vRightMost = pTooltip, pTooltip
+	local vOuterLeft, vOuterRight = Edges(pTooltip)
+
+	if not vOuterLeft then
+		return pTooltip, true
+	end
+
+	for _, vShoppingTooltip in ipairs(pShoppingTooltips or {}) do
+		if vShoppingTooltip:IsVisible() then
+			local vLeft, vRight = Edges(vShoppingTooltip)
+			if vLeft then
+				if vLeft < vOuterLeft then
+					vLeftMost, vOuterLeft = vShoppingTooltip, vLeft
+				end
+				if vRight > vOuterRight then
+					vRightMost, vOuterRight = vShoppingTooltip, vRight
+				end
+			end
+		end
+	end
+
+	if GetScreenWidth() - vOuterRight >= vOuterLeft then
+		return vRightMost, true
+	else
+		return vLeftMost, false
 	end
 end
 

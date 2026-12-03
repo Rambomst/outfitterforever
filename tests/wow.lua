@@ -285,8 +285,8 @@ function Frame:IsSnappingToPixelGrid() return self.__snap ~= false end
 function Frame:GetHitRectInsets() return unpack(self.__hitRect or { 0, 0, 0, 0 }) end
 function Frame:GetSize() return self.__width, self.__height end
 function Frame:GetRect() return 100, 100, self.__width, self.__height end
-function Frame:GetLeft() return 100 end
-function Frame:GetRight() return 100 + self.__width end
+function Frame:GetLeft() return self.__left or 100 end
+function Frame:GetRight() return (self.__left or 100) + self.__width end
 function Frame:GetTop() return 500 end
 function Frame:GetBottom() return 500 - self.__height end
 function Frame:GetCenter() return 100 + self.__width / 2, 500 - self.__height / 2 end
