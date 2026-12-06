@@ -51,6 +51,17 @@ do
 		failures = failures + result
 	end
 end
+-- A shaman's Ghost Wolf outfit
+do
+	local runner = assert(loadfile("tests/shaman.lua"))
+	local ok, result = pcall(runner)
+	if not ok then
+		print("Shaman tests crashed: " .. tostring(result))
+		failures = failures + 1
+	else
+		failures = failures + result
+	end
+end
 -- Every language has the port's strings
 do
 	local runner = assert(loadfile("tests/locales.lua"))

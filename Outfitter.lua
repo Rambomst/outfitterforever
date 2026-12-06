@@ -857,6 +857,7 @@ Outfitter.cAuraIconSpecialID =
 {
 	[134062] = "Dining",
 	[132805] = "Dining",
+	[136095] = "GhostWolf", -- Forever: Ghost Wolf's icon, whatever its spell ID
 }
 
 -- Note that zone special outfits will be worn in the order
@@ -4909,28 +4910,58 @@ function Outfitter:GetPlayerAuraStates()
 			vName, vTexture, vSpellID = auraInfo.name, auraInfo.icon, auraInfo.spellId
 		end
 
-		if not vName or Outfitter.IsSecret(vName) then
+		if not auraInfo then
 			return self.AuraStates
 		end
 
-		--
+		-- Forever: one buff we can't read (a hidden name) used to end the scan, so
+		-- buffs after it (Ghost Wolf, cast last) were never seen. Skip it instead.
+		if vName and not Outfitter.IsSecret(vName) then
+			local vSpecialID = Outfitter.cAuraIconSpecialID[vName]
 
-		local vSpecialID = Outfitter.cAuraIconSpecialID[vName]
+			if not vSpecialID and not Outfitter.IsSecret(vTexture) then
+				vSpecialID = Outfitter.cAuraIconSpecialID[vTexture]
+			end
 
-		if not vSpecialID then
-			vSpecialID = Outfitter.cAuraIconSpecialID[vTexture]
-		end
+			if not vSpecialID and not Outfitter.IsSecret(vSpellID) then
+				vSpecialID = self.cSpellIDToSpecialID[vSpellID]
+			end
 
-		if not vSpecialID then
-			vSpecialID = self.cSpellIDToSpecialID[vSpellID]
-		end
+			-- Forever: a talent can give a buff another spell ID with the same name
+			-- (Improved Ghost Wolf), so also match the spell's name
+			if not vSpecialID and IsForever then
+				vSpecialID = self:GetSpecialIDForAuraName(vName)
+			end
 
-		if vSpecialID then
-			self.AuraStates[vSpecialID] = true
+			if vSpecialID then
+				self.AuraStates[vSpecialID] = true
+			end
 		end
 
 		vBuffIndex = vBuffIndex + 1
 	end
+end
+
+-- Forever: the special ID for a buff's name (the names of the spells in
+-- cSpellIDToSpecialID, in the player's language). Built once the names load.
+function Outfitter:GetSpecialIDForAuraName(pName)
+	if not self.AuraNameSpecialID then
+		if not (C_Spell and C_Spell.GetSpellName) then
+			return nil
+		end
+		local vNames = {}
+		for vSpellID, vSpecialID in pairs(self.cSpellIDToSpecialID) do
+			local vSucceeded, vSpellName = pcall(C_Spell.GetSpellName, vSpellID)
+			if not vSucceeded or not vSpellName then
+				return nil -- not loaded yet: try again next time
+			end
+			if not Outfitter.IsSecret(vSpellName) and vSpellName ~= "" then
+				vNames[vSpellName] = vSpecialID
+			end
+		end
+		self.AuraNameSpecialID = vNames
+	end
+	return self.AuraNameSpecialID[pName]
 end
 
 -- True if the open trade skill window is Cooking. GetTradeSkillLine is gone on

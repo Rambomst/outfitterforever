@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.12.4
+
+- **Fixed:** the Shaman: Ghost Wolf outfit didn't go on for Enhancement shamans with Improved Ghost Wolf. Outfitter now spots Ghost Wolf by its name and icon too, and one buff it can't read no longer stops it from seeing the buffs after it. Thanks nick1192 (issue #19).
+
 ## 1.12.3
 
 - **Fixed:** hovering a ring, trinket or one-hand weapon while wearing two showed the outfit comparison on top of one of the game's two comparisons. It now goes after them, on whichever side has room. Thanks marsui20393 (issue #18).
