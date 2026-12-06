@@ -429,11 +429,22 @@ end
 end
 
 function Outfitter:GenerateDruidShapeshiftScript(pEventID, pDescription)
+	-- Forever (issue #13): the form this script is for, so a talent update can
+	-- tell whether the player is still in it
+	local vFormID
+	for vID, vEvents in pairs(self.cSpecialIDEvents) do
+		if vEvents.Equip == pEventID then
+			vFormID = vID
+		end
+	end
 	return
-		self:GenerateScriptHeader({pEventID, 'NOT_'..pEventID, 'PLAYER_TALENT_UPDATE', 'OUTFIT_EQUIPPED'}, pDescription)..
+		self:GenerateScriptHeader({pEventID, 'NOT_'..pEventID, 'PLAYER_TALENT_UPDATE', 'PLAYER_ENTERING_WORLD', 'OUTFIT_EQUIPPED'}, pDescription)..
 [[
 -- $SETTING DisableBG={type="boolean", label="Don't equip in Battlegrounds", default=false}
 -- $SETTING DisablePVP={type="boolean", label="Don't equip while PvP flagged", default=false}
+-- $SETTING DisableInstance={type="boolean", label="Don't equip in dungeons", default=false}
+-- $SETTING KeepInstance={type="boolean", label="Keep on in dungeons (any form)", default=false}
+-- $SETTING EquipInstance={type="boolean", label="Wear when entering a dungeon", default=false}
 -- $SETTING UnequipComplete={type="boolean", label="Allow Complete outfits to unequip", default=false}
 -- $SETTING Tree1={type="boolean", label=Outfitter:GetTalentTreeName(1), default=true}
 -- $SETTING Tree2={type="boolean", label=Outfitter:GetTalentTreeName(2), default=true}
@@ -447,6 +458,13 @@ or (setting.DisablePVP and UnitIsPVP("player")) then
     return
 end
 
+-- Dungeons and raids: "Don't equip in dungeons" leaves this outfit alone there
+local inInstance, instanceType = IsInInstance()
+local inDungeon = inInstance and (instanceType == "party" or instanceType == "raid")
+if setting.DisableInstance and inDungeon then
+    return
+end
+
 -- Return if they're not in an enabled spec
 if Outfitter.IsMainline then
   if not setting.Tree1 and Outfitter:GetSpecialization() == 1
@@ -457,15 +475,43 @@ if Outfitter.IsMainline then
   end
 end
 
+-- "Wear when entering a dungeon": every loading screen (zoning in, a summon,
+-- running back after a wipe) fires this, in any form. Anywhere else, or with
+-- the option off, it changes nothing. In combat Outfitter puts it on once the
+-- fight is over.
+if event == "PLAYER_ENTERING_WORLD" then
+    if not (setting.EquipInstance and inDungeon) or isEquipped then
+        return
+    end
+    equip = true
+    layer = "shapeshift"
+    delay = 1
+end
+
 -- Return if the user isn't in full control
 
-if not Outfitter.IsDead and not HasFullControl() then
+if event ~= "PLAYER_ENTERING_WORLD" and not Outfitter.IsDead and not HasFullControl() then
     return
 end
 
--- If spec changed, unequip any form (default to caster)
+-- "Keep on in dungeons": leaving the form (or a talent update, below) doesn't
+-- take it off there
+if setting.KeepInstance and inDungeon
+and (event == "NOT_]]..pEventID..[[" or event == "PLAYER_TALENT_UPDATE") then
+    return
+end
+
+-- If spec changed, unequip any form (default to caster).
+-- Forever: this event also fires on loading screens (Hearthstone, teleports)
+-- and at other times with no spec change. Taking off a Complete form outfit
+-- then put the last Complete outfit (such as a healing set) back on by itself.
+-- So it does nothing while still in the form, and otherwise acts like
+-- leaving the form.
 if event == "PLAYER_TALENT_UPDATE" then
-  equip = false
+  if Outfitter.SpecialState["]]..tostring(vFormID)..[["] then
+    return
+  end
+  event = "NOT_]]..pEventID..[["
 end
 
 -- If the user is manually equipping the outfit, let
@@ -1375,14 +1421,15 @@ end
 		Name = Outfitter.cHasBuffOutfit,
 		ID = "HAS_BUFF",
 		Category = "GENERAL",
-		Script = Outfitter:GenerateScriptHeader("UNIT_AURA PLAYER_ENTERING_WORLD", Outfitter.cHasBuffDescription)..
+		Script = Outfitter:GenerateScriptHeader("UNIT_AURA PLAYER_ENTERING_WORLD PLAYER_REGEN_ENABLED", Outfitter.cHasBuffDescription)..
 [[
 -- $SETTING buffName = {type="string", label="Buff name"}
 -- $SETTING DisableInstance={type="boolean", label="Don't equip in dungeons", default=false}
 -- $SETTING DisableBG={type="boolean", label="Don't equip in Battlegrounds", default=false}
 -- $SETTING DisablePVP={type="boolean", label="Don't equip while PvP flagged", default=false}
 
-if select(1, ...) ~= "player" then return end
+-- Auras can't be read in combat, so look again when combat ends
+if event ~= "PLAYER_REGEN_ENABLED" and select(1, ...) ~= "player" then return end
 
 local hasAura = Outfitter:PlayerHasAuraNamed(setting.buffName)
 if hasAura == nil then return end -- can't read auras right now (combat on Forever)
@@ -1409,14 +1456,15 @@ if equip == nil and didEquip then equip = false end
 		Name = Outfitter.cHasDebuffOutfit,
 		ID = "HAS_DEBUFF",
 		Category = "GENERAL",
-		Script = Outfitter:GenerateScriptHeader("UNIT_AURA PLAYER_ENTERING_WORLD", Outfitter.cHasDebuffDescription)..
+		Script = Outfitter:GenerateScriptHeader("UNIT_AURA PLAYER_ENTERING_WORLD PLAYER_REGEN_ENABLED", Outfitter.cHasDebuffDescription)..
 [[
 -- $SETTING debuffName = {type="string", label="Debuff name"}
 -- $SETTING DisableInstance={type="boolean", label="Don't equip in dungeons", default=false}
 -- $SETTING DisableBG={type="boolean", label="Don't equip in Battlegrounds", default=false}
 -- $SETTING DisablePVP={type="boolean", label="Don't equip while PvP flagged", default=false}
 
-if select(1, ...) ~= "player" then return end
+-- Auras can't be read in combat, so look again when combat ends
+if event ~= "PLAYER_REGEN_ENABLED" and select(1, ...) ~= "player" then return end
 
 local hasAura = Outfitter:PlayerHasAuraNamed(setting.debuffName, "HARMFUL")
 if hasAura == nil then return end -- can't read auras right now (combat on Forever)

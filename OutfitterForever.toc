@@ -10,7 +10,7 @@
 ## IconTexture: Interface\AddOns\OutfitterForever\Textures\Logo
 ## SavedVariablesPerCharacter: gOutfitter_Settings
 ## SavedVariables: gOutfitter_GlobalSettings
-## OptionalDeps: Baganator
+## OptionalDeps: Baganator, ArkInventory, ArkInventoryRules
 ## X-License: MIT
 ## X-Curse-Project-ID: 1721014
 ## X-Category: Inventory
@@ -64,6 +64,7 @@ OutfitterLook.lua
 
 OutfitterLDB.lua
 OutfitterBaganator.lua
+OutfitterArkInventory.lua
 
 Outfitter.xml
 OutfitterBar.xml

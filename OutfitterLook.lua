@@ -61,6 +61,21 @@ local PRESETS = {
 	},
 }
 
+-- The Blizzard window style (Display > Colors > Window style): the game's own
+-- window art (metal frame, rock background, round portrait, red buttons) and
+-- these colours for the flat pieces left inside. Colour styles and your own
+-- colours are for the Forever style only.
+local BLIZZARD_COLORS = {
+	win = { 0.05, 0.05, 0.05, 0.95 }, side = { 0.06, 0.06, 0.06, 0.85 }, card = { 0, 0, 0, 0.35 }, field = { 0, 0, 0, 0.6 },
+	line = { 0.32, 0.32, 0.32, 1 }, edge = { 0.5, 0.5, 0.5, 1 }, fieldEdge = { 0.4, 0.4, 0.4, 1 },
+	red = { 0.5, 0.04, 0.02, 1 }, redHi = { 0.66, 0.08, 0.04, 1 }, btnEdge = { 0.72, 0.6, 0.3, 1 },
+	offTrack = { 0.2, 0.2, 0.2, 1 }, onTrack = { 0.6, 0.45, 0, 1 }, gold = { 1, 0.82, 0, 1 },
+	grey = { 0.5, 0.5, 0.5, 1 }, orange = { 1, 0.82, 0 }, muted = { 0.8, 0.8, 0.8 }, title = { 1, 1, 1 },
+	version = { 0.65, 0.65, 0.65 }, tabOn = { 0.42, 0.32, 0.06, 1 }, accent = { 1, 0.82, 0, 1 },
+	fill = { 0.8, 0.6, 0, 1 }, hover = { 1, 0.82, 0 }, select = { 1, 0.82, 0, 0.2 },
+	menu = { 0.05, 0.05, 0.05, 0.95 }, header = { 0, 0, 0, 0 },
+}
+
 -- What each style's swatch on the Display tab shows (fixed: C changes with the style)
 local SWATCHES = {
 	default = { 0.35, 0.075, 0.047 }, contrast = { 0, 0, 0 }, blue = { 0.09, 0.23, 0.42 }, light = { 0.91, 0.886, 0.816 },
@@ -78,6 +93,7 @@ local function TextPercent()
 end
 local function WindowScale() return (tonumber(DisplaySettings().Scale) or 100) / 100 end
 local function TextScale() return TextPercent() / 100 end
+local function BlizzardStyle() return DisplaySettings().Style == "blizzard" end
 
 -- The fonts to pick from: those LibSharedMedia knows (other addons add theirs),
 -- else the game's own four, which have only Western letters
@@ -179,6 +195,11 @@ local appliedColors = "default"
 local function ApplyColors()
 	for name, value in pairs(DEFAULTS) do SetColor(name, value) end
 	C.darkText = nil
+	if BlizzardStyle() then
+		appliedColors = "blizzard"
+		for name, value in pairs(BLIZZARD_COLORS) do SetColor(name, value) end
+		return
+	end
 	local key = DisplaySettings().Colors
 	local preset = PRESETS[key]
 	appliedColors = preset and key or "default"
@@ -243,6 +264,36 @@ local function Repaint()
 	for region, color in pairs(inked) do region:SetTextColor(color[1], color[2], color[3]) end
 	for texture, color in pairs(tinted) do texture:SetVertexColor(color[1], color[2], color[3]) end
 	for _, func in ipairs(repainters) do func() end
+end
+
+-- Pieces for one window style only, shown or hidden by ApplyStyle; and
+-- things that change with the style (OnStyle), run with true for Blizzard's
+local flatOnly = setmetatable({}, { __mode = "k" })
+local blizzardOnly = setmetatable({}, { __mode = "k" })
+local styleHooks = {}
+local function FlatOnly(region)
+	if region then
+		flatOnly[region] = true
+		region:SetShown(not BlizzardStyle())
+	end
+	return region
+end
+local function BlizzardOnly(region)
+	if region then
+		blizzardOnly[region] = true
+		region:SetShown(BlizzardStyle())
+	end
+	return region
+end
+local function OnStyle(func)
+	styleHooks[#styleHooks + 1] = func
+	func(BlizzardStyle())
+end
+local function ApplyStyle()
+	local blizzard = BlizzardStyle()
+	for region in pairs(flatOnly) do region:SetShown(not blizzard) end
+	for region in pairs(blizzardOnly) do region:SetShown(blizzard) end
+	for _, func in ipairs(styleHooks) do func(blizzard) end
 end
 
 -- Edges one screen pixel thick. A 1-unit line at a window size or UI scale
@@ -398,6 +449,36 @@ local function SizeText(region, factor)
 	end
 end
 
+-- Text drawn again in its own font, a moment after a window or dialog shows.
+-- The game loads a font file only once something on screen uses it, and text
+-- given that font before then stays blank until it's set again. Text that's
+-- set once (the tabs under the header) was left blank when the window first
+-- opened in a font of your own (1.11.3); text set on every update (the outfit
+-- list) came back by itself.
+local function RedrawText(frame)
+	if not frame then return end
+	for _, region in ipairs({ frame:GetRegions() }) do
+		if region:GetObjectType() == "FontString" then
+			local text = region:GetText()
+			if text and text ~= "" then
+				region:SetText("")
+				region:SetText(text)
+			end
+		end
+	end
+	for _, child in ipairs({ frame:GetChildren() }) do RedrawText(child) end
+end
+
+local function RedrawTextSoon(frame)
+	local settings = DisplaySettings()
+	if not frame or not (settings.Font or settings.HeadingFont) then return end
+	for _, delay in ipairs({ 0.3, 1.5 }) do
+		Outfitter.SchedulerLib:ScheduleTask(delay, function()
+			if frame:IsShown() then RedrawText(frame) end
+		end)
+	end
+end
+
 local function SizeTextIn(frame, factor)
 	if not frame then return end
 	factor = factor or TextScale()
@@ -457,6 +538,7 @@ local function DisplayDialog(dialog)
 	SizeTextIn(dialog)
 	DarkTextIn(dialog)
 	FitEdges()
+	RedrawTextSoon(dialog)
 end
 
 -- The game's UI scale or screen size changed: every edge to a pixel again
@@ -497,14 +579,30 @@ end
 -- An existing button made flat: its art faded out, a flat fill and edge behind
 -- its text, brighter on hover. What it does is unchanged.
 local function Flatten(button, fill, hover, edge)
+	local art = {}
 	for _, get in ipairs({ "GetNormalTexture", "GetPushedTexture", "GetDisabledTexture", "GetHighlightTexture" }) do
-		Fade(button[get](button))
+		local texture = button[get](button)
+		if texture then
+			Fade(texture)
+			art[#art + 1] = texture
+		end
 	end
 	for _, key in ipairs({ "Left", "Middle", "Right", "LeftTexture", "MiddleTexture", "RightTexture", "HighlightTexture" }) do
-		if type(button[key]) == "table" then Fade(button[key]) end
+		if type(button[key]) == "table" then
+			Fade(button[key])
+			art[#art + 1] = button[key]
+		end
 	end
 	local bg = Fill(button, fill)
-	Border(button, edge or C.btnEdge)
+	local edges = Border(button, edge or C.btnEdge)
+	-- The Blizzard style: the button's own art back, the flat pieces away
+	if #art > 0 then
+		OnStyle(function(blizzard)
+			for _, texture in ipairs(art) do texture:SetAlpha(blizzard and 1 or 0) end
+			bg:SetShown(not blizzard)
+			for _, e in ipairs(edges) do e:SetShown(not blizzard) end
+		end)
+	end
 	button:HookScript("OnEnter", function() Paint(bg, hover) end)
 	button:HookScript("OnLeave", function() Paint(bg, fill) end)
 	local fs = button.GetFontString and button:GetFontString() or button.Text
@@ -515,11 +613,64 @@ local function Flatten(button, fill, hover, edge)
 	return bg
 end
 
+-- Blizzard's red button (UIPanelButtonTemplate's art) on a flat button, for
+-- the Blizzard style. Buttons too narrow for its ends (the small X, arrows)
+-- stay flat.
+local BUTTON_ART = "Interface\\Buttons\\UI-Panel-Button-"
+local BlizzardWindow -- the Blizzard style on the main window (below ApplyLook's helpers)
+local function BlizzardButtonArt(button, flat)
+	local parts = {}
+	for index, x in ipairs({ { 0, 0.09375 }, { 0.09375, 0.53125 }, { 0.53125, 0.625 } }) do
+		local t = button:CreateTexture(nil, "BACKGROUND", nil, -6)
+		t:SetTexture(BUTTON_ART .. "Up")
+		t:SetTexCoord(x[1], x[2], 0, 0.6875)
+		parts[index] = t
+	end
+	parts[1]:SetPoint("TOPLEFT")
+	parts[1]:SetPoint("BOTTOMLEFT")
+	parts[1]:SetWidth(12)
+	parts[3]:SetPoint("TOPRIGHT")
+	parts[3]:SetPoint("BOTTOMRIGHT")
+	parts[3]:SetWidth(12)
+	parts[2]:SetPoint("TOPLEFT", parts[1], "TOPRIGHT")
+	parts[2]:SetPoint("BOTTOMRIGHT", parts[3], "BOTTOMLEFT")
+	local glow = button:CreateTexture(nil, "HIGHLIGHT")
+	glow:SetTexture(BUTTON_ART .. "Highlight")
+	glow:SetTexCoord(0, 0.625, 0, 0.6875)
+	glow:SetBlendMode("ADD")
+	glow:SetAllPoints()
+	local function SetState(state)
+		for index = 1, 3 do parts[index]:SetTexture(BUTTON_ART .. state) end
+	end
+	local function Idle() SetState(button:IsEnabled() and "Up" or "Disabled") end
+	button:HookScript("OnMouseDown", function(self)
+		if self:IsEnabled() then SetState("Down") end
+	end)
+	button:HookScript("OnMouseUp", Idle)
+	button:HookScript("OnEnable", Idle)
+	button:HookScript("OnDisable", Idle)
+	local function Update()
+		local use = BlizzardStyle() and (button:GetWidth() or 0) >= 30
+		for index = 1, 3 do parts[index]:SetShown(use) end
+		glow:SetShown(use)
+		for _, region in ipairs(flat) do region:SetShown(not use) end
+		if use then Idle() end
+	end
+	button:HookScript("OnSizeChanged", Update)
+	OnStyle(Update)
+	button.BlizzardArt = parts
+end
+
 -- A flat button from the shared look, its text kept as is in Light colours
 local function FlatButton(parent, text, width, height)
 	local button = T.FlatButton(parent, text, width, height)
 	Paint(button.bg, C.red)
 	PaintParts(button, nil, C.btnEdge)
+	local flat = { button.bg }
+	for _, region in ipairs({ button:GetRegions() }) do
+		if region:GetObjectType() == "Texture" and region:GetDrawLayer() == "BORDER" then flat[#flat + 1] = region end
+	end
+	BlizzardButtonArt(button, flat)
 	local fs = button:GetFontString()
 	if fs then
 		Ink(fs, C.gold)
@@ -775,6 +926,9 @@ local function MakeTabs(frame, header, labels, choose, width)
 		tab:SetScript("OnLeave", function(self)
 			if not self.on then Paint(self.bg, C.side) end
 		end)
+		-- The Blizzard style: each tab framed, so they read as tabs
+		tab.edges = Border(tab, C.edge)
+		for _, edge in ipairs(tab.edges) do BlizzardOnly(edge) end
 		tabs[index] = tab
 	end
 	-- A line under the tabs
@@ -788,11 +942,13 @@ local function MakeTabs(frame, header, labels, choose, width)
 	-- and none covered the edge (1.7.0). Laid out again when the size changes.
 	local function Layout()
 		local px = PixelSize(frame) or 1
-		local tabWidth = fixedWidth or ((frame:GetWidth() or 256) - 2 * px) / #labels
+		-- tabs.LeftInset: room kept at the left (the Blizzard style's portrait)
+		local left = px + (tabs.LeftInset or 0)
+		local tabWidth = fixedWidth or ((frame:GetWidth() or 256) - px - left) / #labels
 		for index, tab in ipairs(tabs) do
 			tab:SetSize(tabWidth, TAB_H)
 			tab:ClearAllPoints()
-			tab:SetPoint("TOPLEFT", header, "BOTTOMLEFT", px + (index - 1) * tabWidth, 0)
+			tab:SetPoint("TOPLEFT", header, "BOTTOMLEFT", left + (index - 1) * tabWidth, 0)
 		end
 		line:ClearAllPoints()
 		line:SetPoint("TOPLEFT", header, "BOTTOMLEFT", px, -TAB_H)
@@ -801,6 +957,7 @@ local function MakeTabs(frame, header, labels, choose, width)
 	end
 	Layout()
 	insetList[#insetList + 1] = Layout
+	tabs.Layout = Layout
 
 	-- A new colour style: the lit tab painted again
 	OnRepaint(function()
@@ -1084,7 +1241,8 @@ local function StyleOptions(look)
 			{ "OutfitterShowHotkeyMessages", Outfitter.cShowHotkeyMessages, Outfitter.cLookHotkeyMessagesDescription } } },
 		{ Outfitter.cLookTooltips, {
 			{ "OutfitterTooltipInfo", Outfitter.cTooltipInfo, Outfitter.cLookTooltipInfoDescription },
-			{ "OutfitterItemComparisons", Outfitter.cLookItemComparisons, Outfitter.cLookItemComparisonsDescription } } },
+			{ "OutfitterItemComparisons", Outfitter.cLookItemComparisons, Outfitter.cLookItemComparisonsDescription },
+			{ "OutfitStatChanges" } } },
 		{ Outfitter.cLookQuickAccess, {
 			{ "OutfitterShowMinimapButton", Outfitter.cShowMinimapButton, Outfitter.cLookMinimapButtonDescription },
 			{ "OutfitterShowOutfitBar", Outfitter.cShowOutfitBar, Outfitter.cLookOutfitBarDescription },
@@ -1134,6 +1292,23 @@ local function StyleOptions(look)
 				switch.label:SetPoint("LEFT", switch, "RIGHT", 8, 0)
 				switch.label:SetJustifyH("LEFT")
 				look.OpenWithCharacter = switch
+				row = { widget = switch, label = switch.label }
+			elseif checkName == "OutfitStatChanges" then
+				-- "+/-" stat changes on the outfits' comparison tooltips
+				-- (Outfitter._ExtendedCompareTooltip:AddStatChanges), off by default
+				local switch = SwitchWidget(card)
+				switch:SetFrameLevel(card:GetFrameLevel() + 2)
+				switch:SetScript("OnClick", function(self)
+					PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+					Outfitter.Settings.Options.ShowOutfitStatChanges = not self:IsOn() or nil
+					self:SetOn(Outfitter.Settings.Options.ShowOutfitStatChanges)
+				end)
+				T.Tooltip(switch, Outfitter.cLookOutfitStatChanges, Outfitter.cLookOutfitStatChangesDescription)
+				switch.label = Text(switch, Outfitter.cLookOutfitStatChanges, "GameFontHighlightSmall", C.title)
+				switch.label:SetPoint("LEFT", switch, "RIGHT", 8, 0)
+				switch.label:SetJustifyH("LEFT")
+				switch:SetOn(Outfitter.Settings and Outfitter.Settings.Options.ShowOutfitStatChanges)
+				look.OutfitStatChanges = switch
 				row = { widget = switch, label = switch.label }
 			elseif checkName == "RightClick" then
 				-- What right-click on the minimap button or broker does
@@ -1262,6 +1437,7 @@ local function ApplyTheme(look)
 	ApplyColors()
 	if not C.darkText then UndarkText() end
 	Repaint()
+	ApplyStyle()
 	if C.darkText then
 		DarkTextIn(OutfitterFrame)
 		for _, dialog in ipairs({ Outfitter.NameOutfitDialog, OutfitterEditScriptDialog, OutfitterChooseIconDialog,
@@ -1370,7 +1546,7 @@ local function SizeControl(parent, y, width, label, description, min, max, get, 
 end
 
 -- The Display tab is taller than the window: it grows to this while it shows
-local DISPLAY_HEIGHT = 366
+local DISPLAY_HEIGHT = 424
 
 local function StyleDisplay(look)
 	local frame = OutfitterFrame
@@ -1466,7 +1642,24 @@ local function StyleDisplay(look)
 	T.Tooltip(shadow, Outfitter.cLookShadow, Outfitter.cLookShadowDescription)
 	look.Shadow = shadow
 
-	-- Page 3: the color styles, and your own colors on top; both show at once
+	-- Page 3: the window style (Forever or Blizzard), then, for Forever, the
+	-- color styles and your own colors on top; both show at once
+	local styleCard = Card(pages[3], Outfitter.cLookWindowStyle, 8, top, width, 54)
+	local styles = Choices(styleCard, { "forever", "blizzard" }, { Outfitter.cLookStyleForever, Outfitter.cLookStyleBlizzard },
+		function() return DisplaySettings().Style or "forever" end,
+		function(key)
+			DisplaySettings().Style = key ~= "forever" and key or nil
+			ApplyTheme(look)
+		end)
+	local styleW = (inner - 4) / 2
+	for index, b in ipairs(styles) do
+		b:SetSize(styleW, 22)
+		b:SetPoint("TOPLEFT", styleCard, "TOPLEFT", 12 + (index - 1) * (styleW + 4), -26)
+		T.Tooltip(b, Outfitter.cLookWindowStyle, Outfitter.cLookWindowStyleDescription)
+	end
+	look.WindowStyles = styles
+	OnRepaint(function() styles.Paint() end)
+	top = top - 54 - 4
 	local colors = Card(pages[3], Outfitter.cLookColors, 8, top, width, 88)
 	local names = { Outfitter.cLookColorDefault, Outfitter.cLookColorContrast, Outfitter.cLookColorBlue, Outfitter.cLookColorLight }
 	local swatches
@@ -1580,6 +1773,11 @@ local function StyleDisplay(look)
 		rows[slot] = row
 	end
 	look.OwnColors = rows
+	-- Colour styles and your own colours are for the Forever style only
+	OnStyle(function(blizzard)
+		colors:SetShown(not blizzard)
+		own:SetShown(not blizzard)
+	end)
 	OnRepaint(function() for _, row in pairs(rows) do row.Refresh() end end)
 
 	-- Everything back to how it was (every page)
@@ -1587,7 +1785,7 @@ local function StyleDisplay(look)
 	reset:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -8, 8)
 	reset:SetScript("OnClick", function()
 		local settings = DisplaySettings()
-		for _, key in ipairs({ "Scale", "TextSize", "Font", "HeadingFont", "Outline", "Shadow", "Colors", "Custom" }) do
+		for _, key in ipairs({ "Scale", "TextSize", "Font", "HeadingFont", "Outline", "Shadow", "Colors", "Custom", "Style" }) do
 			settings[key] = nil
 		end
 		look.WindowSize.Refresh()
@@ -1606,9 +1804,105 @@ local function StyleDisplay(look)
 		for _, field in ipairs(fontRows) do field.Refresh() end
 		shadow:SetOn(DisplaySettings().Shadow)
 		PaintColors()
+		styles.Paint()
 		for _, row in pairs(rows) do row.Refresh() end
 		switch.Paint()
 		for i, page in ipairs(pages) do page:SetShown(i == look.DisplayPage) end
+	end)
+end
+
+---------------------------------------------------------------------------
+-- The Blizzard window style on the main window: the game's own window art
+-- (PortraitFrameTemplate's metal frame and rock background, the logo in the
+-- round portrait, the red close button), drawn by the addon on its own frames.
+-- The flat panel, edges and header bar go while it's on.
+---------------------------------------------------------------------------
+BlizzardWindow = function(frame, look)
+	local blizzard = {}
+	look.Blizzard = blizzard
+
+	local rock = frame:CreateTexture(nil, "BACKGROUND", nil, -7)
+	rock:SetTexture("Interface\\FrameGeneral\\UI-Background-Rock", "REPEAT", "REPEAT")
+	rock:SetHorizTile(true)
+	rock:SetVertTile(true)
+	rock:SetPoint("TOPLEFT", 2, -21)
+	rock:SetPoint("BOTTOMRIGHT", -2, 2)
+	blizzard.Background = BlizzardOnly(rock)
+
+	-- The metal frame, above the window's contents so its edges overlap them
+	-- as in Blizzard's windows
+	local metal = CreateFrame("Frame", nil, frame)
+	metal:SetAllPoints()
+	if NineSliceUtil and NineSliceUtil.ApplyLayoutByName then
+		NineSliceUtil.ApplyLayoutByName(metal, "PortraitFrameTemplate")
+	end
+	blizzard.Frame = BlizzardOnly(metal)
+
+	local portraitFrame = CreateFrame("Frame", nil, frame)
+	portraitFrame:SetSize(1, 1)
+	portraitFrame:SetPoint("TOPLEFT")
+	local portrait = portraitFrame:CreateTexture(nil, "OVERLAY")
+	portrait:SetSize(62, 62)
+	portrait:SetPoint("TOPLEFT", -5, 7)
+	portrait:SetTexture(T.LOGO)
+	if portraitFrame.CreateMaskTexture and portrait.AddMaskTexture then
+		local mask = portraitFrame:CreateMaskTexture()
+		mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+		mask:SetPoint("TOPLEFT", portrait, "TOPLEFT", 2, 0)
+		mask:SetPoint("BOTTOMRIGHT", portrait, "BOTTOMRIGHT", -2, 4)
+		portrait:AddMaskTexture(mask)
+	end
+	blizzard.Portrait = portrait
+	BlizzardOnly(portraitFrame)
+
+	local close = CreateFrame("Button", nil, frame)
+	close:SetSize(24, 24)
+	close:SetPoint("TOPRIGHT", 1, 0)
+	close:SetNormalAtlas("RedButton-Exit")
+	close:SetPushedAtlas("RedButton-exit-pressed")
+	close:SetHighlightAtlas("RedButton-Highlight", "ADD")
+	close:SetScript("OnClick", function() frame:Hide() end)
+	blizzard.Close = BlizzardOnly(close)
+
+	-- Above the window's contents, the metal frame over them, then the portrait
+	-- and close button over the metal. Again each time the window opens:
+	-- Outfitter:OnShow puts the window just under the character sheet
+	-- (SetFrameLevel), and the game then lifts these to the window's new level,
+	-- all the same, so the metal corner hid the close button (1.12.0).
+	function blizzard.Layer()
+		local base = frame:GetFrameLevel()
+		metal:SetFrameLevel(base + 50)
+		portraitFrame:SetFrameLevel(base + 51)
+		close:SetFrameLevel(base + 52)
+	end
+	blizzard.Layer()
+	hooksecurefunc(Outfitter, "OnShow", blizzard.Layer)
+
+	-- The flat window: panel, edges, header bar (its fill, edges and logo) and X
+	FlatOnly(look.Fill)
+	for _, edge in ipairs(look.Edges or {}) do FlatOnly(edge) end
+	local header = look.Header
+	FlatOnly(header.bg)
+	FlatOnly(header.logo)
+	for _, region in ipairs({ header:GetRegions() }) do
+		if region:GetObjectType() == "Texture" and region:GetDrawLayer() == "BORDER" then FlatOnly(region) end
+	end
+	FlatOnly(look.Close)
+
+	-- The title: beside the logo in the header bar, or centred in Blizzard's title bar
+	OnStyle(function(on)
+		local text = header.text
+		text:ClearAllPoints()
+		if on then
+			text:SetPoint("TOP", frame, "TOP", 0, -6)
+			text:SetPoint("LEFT", frame, "LEFT", 58, 0)
+			text:SetPoint("RIGHT", frame, "RIGHT", -24, 0)
+			text:SetJustifyH("CENTER")
+		else
+			text:SetPoint("LEFT", header.logo, "RIGHT", 4, 0)
+			text:SetPoint("RIGHT", look.Close, "LEFT", -4, 0)
+			text:SetJustifyH("LEFT")
+		end
 	end)
 end
 
@@ -1647,6 +1941,7 @@ function Outfitter:ApplyLook()
 	header.text:SetPoint("RIGHT", close, "LEFT", -4, 0)
 	OutfitterCloseButton:Hide()
 	look.Close = close
+	BlizzardWindow(frame, look)
 
 	-- Outfits / Options tabs under the header, in place of the game's tabs below the window
 	-- The Display tab is the look's own panel: Outfitter's panel is put away
@@ -1672,6 +1967,12 @@ function Outfitter:ApplyLook()
 		look.Tabs.Paint(index)
 	end)
 	look.ShowDisplay = ShowDisplay
+	-- The Blizzard style: the tabs start right of the round portrait, which
+	-- hangs down over their row
+	OnStyle(function(on)
+		look.Tabs.LeftInset = on and 56 or nil
+		look.Tabs.Layout()
+	end)
 
 	-- Outfits panel
 	HideTitles(OutfitterMainFrame, self.cTitle, "Outfitter_cTitle")
@@ -1719,6 +2020,10 @@ function Outfitter:ApplyLook()
 	footerLine:SetHeight(1)
 	Edge(footerLine, true)
 	Paint(footerLine, C.line)
+	-- The Blizzard style: no footer strip, the rock background goes to the bottom
+	FlatOnly(footer)
+	FlatOnly(footerLine)
+	look.Footer = footer
 	Flatten(OutfitterNewButton, C.red, C.redHi)
 
 	-- Options panel
@@ -1731,6 +2036,7 @@ function Outfitter:ApplyLook()
 	StyleDisplay(look)
 	ApplyDisplaySoon(look)
 	DarkTextIn(frame)
+	frame:HookScript("OnShow", function() RedrawTextSoon(frame) end)
 
 	-- Keep the switches and the selected row's bar in step with Outfitter's own updates
 	local function Refresh()
@@ -1738,6 +2044,7 @@ function Outfitter:ApplyLook()
 		if look.OptionsScripts then look.OptionsScripts:SetOn(not self.Settings.Options.DisableAutoSwitch) end
 		if look.RightClick then look.RightClick.Refresh() end
 		if look.OpenWithCharacter then look.OpenWithCharacter:SetOn(self.Settings.Options.OpenWithCharacter) end
+		if look.OutfitStatChanges then look.OutfitStatChanges:SetOn(self.Settings.Options.ShowOutfitStatChanges) end
 		bar:SetShown(highlight:IsShown())
 		-- The Equipment Manager tab's row is hidden when there's no tab
 		LayoutOptions(look)
@@ -2395,6 +2702,7 @@ local function BuildCopyDialog()
 	Fill(d, C.win)
 	Border(d, C.edge)
 	table.insert(UISpecialFrames, "OutfitterForeverCopyDialog")
+	Outfitter:UseGamepadNavigation(d, function (pDialog) pDialog:Hide() end)
 
 	local header = CreateFrame("Frame", nil, d)
 	header:SetPoint("TOPLEFT")
@@ -2567,6 +2875,108 @@ function Outfitter:OpenCopyFromDialog()
 	copyDialog:Raise()
 	FitEdges()
 	return copyDialog
+end
+
+---------------------------------------------------------------------------
+-- Yes/no questions (delete, rebuild, update to current items, reset)
+---------------------------------------------------------------------------
+-- In Outfitter's own small window, not the game's StaticPopup. With the Gamepad
+-- UI on, opening a StaticPopup from an addon runs the game's controller code for
+-- popups as that addon: it fills in the popup's controller buttons, and from then
+-- on every change to the controller's bindings (closing the character window,
+-- backing out of a menu) was "blocked" (issue #16). This window hands itself to
+-- the controller the way Outfitter's other dialogs do.
+local CONFIRM_WIDTH = 320
+
+local confirmDialog
+
+local function BuildConfirmDialog()
+	local d = CreateFrame("Frame", "OutfitterForeverConfirmDialog", UIParent)
+	d:SetSize(CONFIRM_WIDTH, 120)
+	d:SetPoint("TOP", 0, -135)
+	d:SetFrameStrata("DIALOG")
+	d:SetToplevel(true)
+	d:EnableMouse(true)
+	d:SetMovable(true)
+	d:SetClampedToScreen(true)
+	d:Hide()
+	Fill(d, C.win)
+	Border(d, C.edge)
+	table.insert(UISpecialFrames, "OutfitterForeverConfirmDialog")
+	Outfitter:UseGamepadNavigation(d, function (pDialog) pDialog:Cancel() end)
+
+	local header = CreateFrame("Frame", nil, d)
+	header:SetPoint("TOPLEFT")
+	header:SetPoint("TOPRIGHT")
+	header:SetHeight(22)
+	HeaderStrip(header, Outfitter.cTitle or "Outfitter")
+	header:FitLogo(22)
+	header:EnableMouse(true)
+	header:RegisterForDrag("LeftButton")
+	header:SetScript("OnDragStart", function() d:StartMoving() end)
+	header:SetScript("OnDragStop", function() d:StopMovingOrSizing() end)
+
+	d.Text = Text(d, "", "GameFontHighlight", C.title)
+	d.Text:SetPoint("TOPLEFT", 18, -34)
+	d.Text:SetPoint("TOPRIGHT", -18, -34)
+	d.Text:SetJustifyH("CENTER")
+	d.Text:SetWordWrap(true)
+
+	d.AcceptButton = FlatButton(d, OKAY, 110, 22)
+	d.CancelButton = FlatButton(d, CANCEL, 110, 22)
+
+	function d:Accept()
+		local info = self.Info
+		self.Info = nil
+		self:Hide()
+		if info and info.OnAccept then info.OnAccept() end
+	end
+
+	function d:Cancel()
+		local info = self.Info
+		self.Info = nil
+		self:Hide()
+		if info and info.OnCancel then info.OnCancel() end
+	end
+
+	d.AcceptButton:SetScript("OnClick", function() d:Accept() end)
+	d.CancelButton:SetScript("OnClick", function() d:Cancel() end)
+	-- Closed some other way (Escape): the same as Cancel
+	d:HookScript("OnHide", function(self)
+		if self.Info then self:Cancel() end
+	end)
+	return d
+end
+
+function Outfitter:ShowConfirm(which, textArg)
+	local info = self.ConfirmDialogs[which]
+	if not info then return end
+	confirmDialog = confirmDialog or BuildConfirmDialog()
+	local d = confirmDialog
+	-- A question already up is answered "no" first, as a new StaticPopup would replace it
+	if d:IsShown() then d:Cancel() end
+	d.Which, d.Info = which, info
+	local text = info.text or ""
+	if textArg ~= nil then text = format(text, textArg) end
+	d.Text:SetText(text)
+	d.AcceptButton:SetText(info.button1 or OKAY)
+	d.AcceptButton:ClearAllPoints()
+	d.CancelButton:ClearAllPoints()
+	if info.button2 then
+		d.CancelButton:SetText(info.button2)
+		d.CancelButton:Show()
+		d.AcceptButton:SetPoint("BOTTOMRIGHT", d, "BOTTOM", -4, 12)
+		d.CancelButton:SetPoint("BOTTOMLEFT", d, "BOTTOM", 4, 12)
+	else
+		d.CancelButton:Hide()
+		d.AcceptButton:SetPoint("BOTTOM", 0, 12)
+	end
+	DisplayDialog(d)
+	d:SetHeight(34 + math.max(14, d.Text:GetStringHeight() or 14) + 16 + 22 + 12)
+	d:Show()
+	d:Raise()
+	FitEdges()
+	return d
 end
 
 hooksecurefunc(Outfitter, "ApplyLook", function()

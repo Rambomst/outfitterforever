@@ -291,6 +291,7 @@ local FORMS = {
 }
 function F.GetNumShapeshiftForms() return #(FORMS[W.player.class] or {}) end
 function F.GetShapeshiftForm() return W.player.form end
+function F.HasFullControl() return not W.player.noControl end
 function F.GetShapeshiftFormInfo(index)
 	local form = (FORMS[W.player.class] or {})[index]
 	if not form then return nil end
@@ -318,10 +319,12 @@ function F.GetSpecializationInfoForClassID(classID, index)
 	return 9000 + index, name, "", 130000 + index, "DAMAGER", true, true
 end
 
--- Auras: Forever throws instead of answering in combat
+-- Auras: Forever throws instead of answering in combat. Some calls answer
+-- "no such aura" in combat instead: set W.aurasHiddenInCombat to fake that
 W.auras = W.auras or {}
 local function AuraCheck()
-	if W.combat then error("Auras cannot be accessed when secret while tainted by 'OutfitterForever'", 3) end
+	if W.combat and not W.aurasHiddenInCombat then error("Auras cannot be accessed when secret while tainted by 'OutfitterForever'", 3) end
+	return W.combat and W.aurasHiddenInCombat
 end
 -- An aura with harmful = true is a debuff
 local function AuraList(harmful)
@@ -333,15 +336,15 @@ local function AuraList(harmful)
 end
 local function IsHarmfulFilter(filter) return type(filter) == "string" and filter:find("HARMFUL") ~= nil end
 F.C_UnitAuras = {
-	GetBuffDataByIndex = function(unit, index) AuraCheck() return unit == "player" and AuraList(false)[index] or nil end,
-	GetAuraDataByIndex = function(unit, index, filter) AuraCheck() return unit == "player" and AuraList(IsHarmfulFilter(filter))[index] or nil end,
+	GetBuffDataByIndex = function(unit, index) if AuraCheck() then return nil end return unit == "player" and AuraList(false)[index] or nil end,
+	GetAuraDataByIndex = function(unit, index, filter) if AuraCheck() then return nil end return unit == "player" and AuraList(IsHarmfulFilter(filter))[index] or nil end,
 	GetAuraDataBySpellName = function(unit, name, filter)
-		AuraCheck()
+		if AuraCheck() then return nil end
 		for _, aura in ipairs(AuraList(IsHarmfulFilter(filter))) do if aura.name == name then return aura end end
 		return nil
 	end,
 	GetPlayerAuraBySpellID = function(id)
-		AuraCheck()
+		if AuraCheck() then return nil end
 		for _, aura in ipairs(W.auras) do if aura.spellId == id then return aura end end
 	end,
 }
@@ -371,6 +374,7 @@ W.itemDB = {
 	[1018] = { "Heavy Shot", "INVTYPE_AMMO", "Projectile", "Bullet", 6, 3, 1, 40 },
 	[1019] = { "Lost Hat", "INVTYPE_HEAD", "Armor", "Cloth", 4, 1, 2, 30 }, -- never in the bags
 }
+W.itemStats = {}
 function W.ItemLink(id)
 	local item = W.itemDB[id]
 	if not item then return nil end
@@ -414,6 +418,15 @@ F.C_Item = {
 	GetItemCount = function() return 1 end,
 	GetItemQualityColor = function(quality) local c = F.ITEM_QUALITY_COLORS[quality] return c.r, c.g, c.b, c.colorStr end,
 	GetItemStats = function() return {} end,
+	-- W.itemStats[id] = { ITEM_MOD_..._SHORT = amount }; the delta is item 1 minus item 2
+	GetItemStatDelta = function(link1, link2)
+		local stats1 = W.itemStats[W.ItemIDFromLink(link1)] or {}
+		local stats2 = W.itemStats[W.ItemIDFromLink(link2)] or {}
+		local delta = {}
+		for stat, amount in pairs(stats1) do delta[stat] = amount - (stats2[stat] or 0) end
+		for stat, amount in pairs(stats2) do if not stats1[stat] then delta[stat] = -amount end end
+		return delta
+	end,
 	IsEquippableItem = function(item) local id = ItemID(item) return id and W.itemDB[id] and W.itemDB[id][2] ~= "" end,
 	GetItemCooldown = function() return 0, 0, 1 end,
 	GetItemSpell = function() return nil end,
@@ -598,6 +611,48 @@ local function Pickup(loc)
 	elseif Get(loc) then
 		W.cursor = { from = loc }
 	end
+end
+
+-- The game's Gamepad UI (Options > Gamepad > Enable Gamepad UI): off unless a
+-- test turns it on (W.gamepadUI). The frame manager keeps the windows handed to
+-- the controller, newest last; in combat it turns addon calls away (the game
+-- shows "Interface action failed because of an AddOn").
+F.InputUtil = { IsGamepadUIEnabled = function() return W.gamepadUI == true end }
+W.gamepadFrames = {}
+local function GamepadCall(name)
+	if W.combat then
+		table.insert(W.errors, "blocked in combat: FrameControlsManager:" .. name)
+		return false
+	end
+	return true
+end
+F.GamepadMode = { FrameControlsManager = {
+	FrameShown = function(self, frame, isPopup)
+		if not W.gamepadUI or not GamepadCall("FrameShown") then return end
+		for _, shown in ipairs(W.gamepadFrames) do if shown == frame then return false end end
+		table.insert(W.gamepadFrames, frame)
+		-- The cursor moves into it: the button it was on gets its OnLeave (FocusExit)
+		local current = W.gamepadCurrent
+		W.gamepadCurrent = nil
+		if current and current:GetScript("OnLeave") then current:GetScript("OnLeave")(current) end
+		return true
+	end,
+	FrameHidden = function(self, frame)
+		if not W.gamepadUI or not GamepadCall("FrameHidden") then return end
+		for i, shown in ipairs(W.gamepadFrames) do
+			if shown == frame then table.remove(W.gamepadFrames, i) return true end
+		end
+		return false
+	end,
+} }
+F.SmartNavigation = {
+	GetActiveFrame = function() return W.gamepadFrames[#W.gamepadFrames] end,
+	RefreshButtonGroups = function() W.gamepadRefreshes = (W.gamepadRefreshes or 0) + 1 end,
+}
+-- What the controller's B button does on the window it's in
+function W.GamepadBack()
+	local frame = W.gamepadFrames[#W.gamepadFrames]
+	if frame and frame.SmartNavigationCloseHandler then return frame.SmartNavigationCloseHandler(frame) end
 end
 
 -- Protected in combat on Forever: an addon calling it gets ADDON_ACTION_BLOCKED
@@ -926,6 +981,10 @@ F.PaperDollItemsFrame.flyoutSettings = {
 	postGetItemsFunc = function(button, items, count) return count end,
 }
 F.PaperDollSidebarTabs = New("Frame", "PaperDollSidebarTabs", F.CharacterFrame)
+-- With the Gamepad UI on, Forever's CharacterFrame:SetupGamepad marks the strip
+-- ignored by controller navigation (SmartNavigation_MarkFrameIgnored), which
+-- covers everything inside it: its tabs are switched with the bumpers instead
+F.PaperDollSidebarTabs.smartNavigationIgnored = true
 -- The strip of tabs above the stats pane: Stats, Equipment Manager, Titles.
 -- It's hidden while the stats pane is collapsed.
 F.PaperDollSidebarTab2 = New("CheckButton", "PaperDollSidebarTab2", F.PaperDollSidebarTabs, nil, 2)

@@ -78,6 +78,7 @@ W.Tick(3)
 Check(env.Outfitter.Initialized, "Outfitter initialized")
 Check(env.Outfitter.cSlotIDs and env.Outfitter.cSlotIDs.RangedSlot == 18, "the ranged slot is managed")
 Check(env.Outfitter.cInvTypeToSlotName.INVTYPE_RANGED.SlotName == "RangedSlot", "bows go in the ranged slot")
+Check(env.Outfitter.cInvTypeToSlotName.INVTYPE_RELIC.SlotName == "RangedSlot", "idols, librams and totems go in the ranged slot")
 
 local O = env.Outfitter
 
@@ -93,6 +94,8 @@ Check(AnchoredTo(env.OutfitterButton, env.CharacterFrame.RightPaneToggleButton),
 Check(AnchoredTo(env.OutfitterFrame, env.CharacterFrameModeTab1), "Outfitter window opens right of the character tabs")
 Check(env.OutfitterEnableRangedSlot ~= nil, "the ranged slot has an outfit checkbox")
 Check(env.OutfitterEnableRangedSlot and env.OutfitterEnableRangedSlot.SlotName == "RangedSlot", "the checkbox is for the ranged slot")
+Check(env.OutfitterEnableRangedSlot and env.OutfitterEnableRangedSlot:IsShown(), "the ranged slot checkbox isn't hidden (druid idols, librams, totems, bows)")
+Check(env.OutfitterEnableAmmoSlot and env.OutfitterEnableAmmoSlot:IsShown(), "the ammo slot checkbox isn't hidden")
 
 ----------------------------------------
 Step("open the character window and Outfitter")
@@ -262,7 +265,43 @@ do
 	O:RemoveOutfit(naked)
 	W.Tick(3)
 	Check(#W.uiErrors == 0 or not tostring(W.uiErrors[#W.uiErrors]):find("Ammo"), "no ammo errors (" .. tostring(W.uiErrors[#W.uiErrors]) .. ")")
+
+	-- Odds 'n Ends: one row per kind of ammo, not one per stack, and none for ammo an outfit uses
+	local extra = {}
+	for i = 1, 3 do
+		local slot = W.FreeBagSlot()
+		W.bags[slot.bag] = W.bags[slot.bag] or {}
+		W.bags[slot.bag][slot.bagSlot] = { id = 1017, count = 200 }
+		extra[i] = slot
+	end
+	W.Fire("BAG_UPDATE", 0)
+	W.Tick(3)
+	local function UnusedCount(code)
+		local cache = O:GetInventoryCache()
+		cache:CompiledUnusedItemsList()
+		local n = 0
+		for _, item in ipairs(cache.UnusedItems or {}) do
+			if item.Code == code then n = n + 1 end
+		end
+		return n
+	end
+	local function UsesAmmo(code)
+		for _, outfits in pairs(O.Settings.Outfits) do
+			for _, outfit in ipairs(outfits) do
+				local item = outfit:GetItem("AmmoSlot")
+				if item and item.Code == code then return true end
+			end
+		end
+	end
+	Check(UsesAmmo(1018) and UnusedCount(1018) == 0, "bullets an outfit uses aren't in Odds 'n Ends (" .. UnusedCount(1018) .. ")")
 	O:DeleteOutfit(gun)
+	W.Tick(1)
+	local arrowsUsed = UsesAmmo(1017)
+	Check(UnusedCount(1017) == (arrowsUsed and 0 or 1), "four stacks of arrows are " .. (arrowsUsed and "not" or "one row") .. " in Odds 'n Ends (" .. UnusedCount(1017) .. ")")
+	Check(UnusedCount(1018) == (UsesAmmo(1018) and 0 or 1), "unused bullets are one row in Odds 'n Ends (" .. UnusedCount(1018) .. ")")
+	for _, slot in ipairs(extra) do W.bags[slot.bag][slot.bagSlot] = nil end
+	W.Fire("BAG_UPDATE", 0)
+	W.Tick(3)
 	O:DeleteOutfit(naked)
 	W.Tick(1)
 end
@@ -747,18 +786,124 @@ do
 		env.ShoppingTooltip2:ClearLines()
 		env.ShoppingTooltip2:Hide()
 		env.GameTooltip:SetOwner(env.UIParent, "ANCHOR_NONE")
+		W.globalStrings.ITEM_MOD_INTELLECT_SHORT = "Intellect"
+		W.globalStrings.ITEM_MOD_SPIRIT_SHORT = "Spirit"
+		W.globalStrings.ITEM_MOD_AGILITY_SHORT = "Agility"
+		W.globalStrings.ITEM_DELTA_DESCRIPTION = "If you replace this item, the following stat changes will occur:"
+		W.itemStats[1001] = { ITEM_MOD_AGILITY_SHORT = 10 }                                -- Lion Helm
+		W.itemStats[1002] = { ITEM_MOD_INTELLECT_SHORT = 5, ITEM_MOD_SPIRIT_SHORT = 2 }    -- Fishing Hat (hovered)
+		W.itemStats[1019] = { ITEM_MOD_INTELLECT_SHORT = 2.5, ITEM_MOD_SPIRIT_SHORT = 2 }  -- Lost Hat
 		env.GameTooltip:SetHyperlink(W.ItemLink(1002))
 		W.SafeCall(env.GameTooltip_ShowCompareItem, env.GameTooltip)
+		local function Lines(tooltip) return table.concat(tooltip and tooltip.__lines or {}, " / ") end
+		Check(O.Settings.Options.ShowOutfitStatChanges == nil and #names == 2
+			and not Lines(env[names[1]]):find("Intellect", 1, true),
+			"no stat changes on the outfits' comparisons until the option is on (lines: " .. Lines(env[names[1]] ) .. ")")
+		names = {}
+		O.Settings.Options.ShowOutfitStatChanges = true
+		env.GameTooltip:Hide()
+		env.GameTooltip:SetOwner(env.UIParent, "ANCHOR_NONE")
+		env.GameTooltip:SetHyperlink(W.ItemLink(1002))
+		W.SafeCall(env.GameTooltip_ShowCompareItem, env.GameTooltip)
+		O.Settings.Options.ShowOutfitStatChanges = nil
 		compare.AddShoppingLink = own
 		Check(#names == 2, "the hat is compared with the helm and the spare hat (" .. #names .. " comparisons)")
 		for _, name in ipairs(names) do
 			Check(env[name] ~= nil and env[name]:IsShown(), name .. " is the comparison tooltip just filled")
 		end
+		-- The +/- stat changes the game only shows against worn gear, for each outfit's item
+		local helmLines, hatLines = Lines(env[names[1]]), Lines(env[names[2]])
+		Check(helmLines:find("+5 Intellect / +2 Spirit / -10 Agility", 1, true) ~= nil,
+			"the helm's comparison shows the hat's stat changes, gains first (lines: " .. helmLines .. ")")
+		Check(helmLines:find("If you replace this item", 1, true) ~= nil,
+			"the stat changes have the game's heading (lines: " .. helmLines .. ")")
+		Check(hatLines:find("+2.5 Intellect", 1, true) ~= nil and not hatLines:find("Spirit", 1, true),
+			"the spare hat's comparison shows only what changes (lines: " .. hatLines .. ")")
+		for _, name in ipairs({ "ITEM_MOD_INTELLECT_SHORT", "ITEM_MOD_SPIRIT_SHORT", "ITEM_MOD_AGILITY_SHORT", "ITEM_DELTA_DESCRIPTION" }) do
+			W.globalStrings[name] = nil
+		end
+		W.itemStats = {}
 	end
 end
 env.GameTooltip:Hide()
 O:DeleteOutfit(spareHat)
 W.Tick(0.5)
+
+----------------------------------------
+Step("outfit comparisons go past the game's two comparisons (issue #18)")
+-- Rings, trinkets and one-hand weapons get two comparison tooltips from the game. On the
+-- left side the second one is outermost, on the right side the first: the outfits'
+-- comparisons must go after the outermost one, never on top of either
+do
+	local compare = O.ExtendedCompareTooltip
+	local spare = MakeOutfit("Spare Hat", { HeadSlot = 1019 })
+	local function Place(frame, left, width) frame.__left, frame.__width = left, width end
+	local function ShowBoth()
+		env.ShoppingTooltip1:SetInventoryItem("player", 1) env.ShoppingTooltip1:Show()
+		env.ShoppingTooltip2:SetInventoryItem("player", 8) env.ShoppingTooltip2:Show()
+	end
+	local function Hover()
+		env.GameTooltip:Hide()
+		env.GameTooltip:SetOwner(env.UIParent, "ANCHOR_NONE")
+		env.GameTooltip:SetHyperlink(W.ItemLink(1002))
+		env.GameTooltip:Show()
+		ShowBoth()
+		W.SafeCall(env.GameTooltip_ShowCompareItem, env.GameTooltip)
+	end
+	local function FirstPoint()
+		local tip = env.OutfitterCompareTooltip1
+		if not tip or not tip:IsShown() then return nil end
+		return tip:GetPoint(1)
+	end
+
+	-- Item tooltip near the right edge: the game puts its comparisons on the left,
+	-- ShoppingTooltip1 next to it and ShoppingTooltip2 further left
+	Place(env.GameTooltip, 1500, 300)
+	Place(env.ShoppingTooltip1, 1200, 300)
+	Place(env.ShoppingTooltip2, 900, 300)
+	Hover()
+	local point, relativeTo, relativePoint = FirstPoint()
+	Check(point == "TOPRIGHT" and relativeTo == env.ShoppingTooltip2 and relativePoint == "TOPLEFT",
+		"on the left, the outfit's comparison goes left of the outermost comparison, ShoppingTooltip2 (got "
+		.. tostring(point) .. " " .. tostring(relativeTo and relativeTo:GetName()) .. " " .. tostring(relativePoint) .. ")")
+
+	-- Item tooltip near the left edge: comparisons on the right, ShoppingTooltip1 outermost
+	Place(env.GameTooltip, 50, 300)
+	Place(env.ShoppingTooltip2, 350, 300)
+	Place(env.ShoppingTooltip1, 650, 300)
+	Hover()
+	point, relativeTo, relativePoint = FirstPoint()
+	Check(point == "TOPLEFT" and relativeTo == env.ShoppingTooltip1 and relativePoint == "TOPRIGHT",
+		"on the right, the outfit's comparison goes right of the outermost comparison, ShoppingTooltip1 (got "
+		.. tostring(point) .. " " .. tostring(relativeTo and relativeTo:GetName()) .. " " .. tostring(relativePoint) .. ")")
+
+	-- No room past the game's comparisons: the other side of the item's tooltip
+	Place(env.GameTooltip, 700, 300)
+	Place(env.ShoppingTooltip1, 400, 300)
+	Place(env.ShoppingTooltip2, 100, 300)
+	Hover()
+	point, relativeTo, relativePoint = FirstPoint()
+	Check(point == "TOPLEFT" and relativeTo == env.GameTooltip and relativePoint == "TOPRIGHT",
+		"with no room past the comparisons, it goes on the item tooltip's other side (got "
+		.. tostring(point) .. " " .. tostring(relativeTo and relativeTo:GetName()) .. " " .. tostring(relativePoint) .. ")")
+
+	-- A second outfit comparison follows the first
+	local tip2 = env.OutfitterCompareTooltip2
+	if tip2 and tip2:IsShown() then
+		local p2, r2 = tip2:GetPoint(1)
+		Check(p2 == "TOPLEFT" and r2 == env.OutfitterCompareTooltip1, "the next outfit comparison follows the first")
+	end
+
+	for _, frame in ipairs({ env.GameTooltip, env.ShoppingTooltip1, env.ShoppingTooltip2 }) do
+		frame.__left, frame.__width = nil, 100
+	end
+	env.ShoppingTooltip1:ClearLines() env.ShoppingTooltip1:Hide()
+	env.ShoppingTooltip2:ClearLines() env.ShoppingTooltip2:Hide()
+	env.GameTooltip:Hide()
+	O:DeleteOutfit(spare)
+	W.Tick(0.5)
+	Check(compare ~= nil, "(outfits are in item comparisons)")
+end
 
 ----------------------------------------
 Step("riding, swimming and the spirit outfit")
@@ -1306,7 +1451,30 @@ do
 	Check(tab ~= nil, "Outfitter has its own tab button")
 	if tab then
 		Check(tab == O.SidebarTab, "it's the one Outfitter keeps")
-		Check(tab:GetParent() == env.PaperDollSidebarTabs, "it belongs to the tab strip, so it shows and hides with it")
+		-- Controller navigation (Forever's Blizzard_GamepadSmartNavigation): a frame
+		-- is skipped if it or any parent is marked ignored (SmartNavigation_IsFrameIgnored),
+		-- and only buttons inside the open window (CharacterFrame) are found
+		local function GamepadIgnored(frame)
+			while frame do
+				if frame.smartNavigationIgnored == true or frame.smartNavigationIgnoredDontPropagate == true then return true end
+				local parent = frame:GetParent()
+				if parent and parent.smartNavigationIgnoredDontPropagate == true then return false end
+				frame = parent
+			end
+			return false
+		end
+		local function Inside(frame, window)
+			while frame do
+				if frame == window then return true end
+				frame = frame:GetParent()
+			end
+			return false
+		end
+		Check(GamepadIgnored(env.PaperDollSidebarTab2), "(the game's controller navigation skips its own tabs)")
+		Check(not GamepadIgnored(tab), "a controller can move to the tab (it isn't inside the strip the game skips)")
+		Check(Inside(tab, env.CharacterFrame), "it's in the character window, where controller navigation looks for buttons")
+		Check(tab:GetParent() == O.SidebarTabHolder and tab:GetParent():GetParent() == env.PaperDollSidebarTabs:GetParent(),
+			"its holder sits beside the strip")
 		Check(AnchoredTo(tab, env.PaperDollSidebarTab2), "it covers the Equipment Manager tab")
 		Check(tab:GetFrameLevel() > env.PaperDollSidebarTab2:GetFrameLevel(), "and sits above it, so it takes the clicks")
 		Check(tab.Icon and tostring(tab.Icon:GetTexture()):find("Textures\\Tab", 1, true), "it shows Outfitter's icon")
@@ -1332,7 +1500,7 @@ do
 
 		-- Stats pane collapsed: the strip of tabs is gone, so the small button is back
 		W.PlayerCollapsesStatsPane(true)
-		Check(not tab:IsVisible(), "no tab while the stats pane is collapsed")
+		Check(not tab:IsVisible() and not O.SidebarTabHolder:IsShown(), "no tab while the stats pane is collapsed")
 		Check(env.OutfitterButton:IsShown() and env.OutfitterButton:IsVisible(), "the small button stands in")
 		W.PlayerCollapsesStatsPane(false)
 		Check(tab:IsVisible() and not env.OutfitterButton:IsShown(), "and steps aside when the pane opens again")
@@ -1341,6 +1509,8 @@ do
 		W.PlayerTogglesCharacter()
 		W.PlayerTogglesCharacter()
 		Check(tab:IsVisible() and not env.OutfitterButton:IsShown(), "still the tab after reopening the character window")
+		Check(W.replacedBlizzardScripts["PaperDollSidebarTabs:OnShow"] == nil and W.replacedBlizzardScripts["PaperDollSidebarTabs:OnHide"] == nil,
+			"the strip's own scripts are only hooked, never replaced")
 		Check(not tab:GetChecked(), "and it isn't lit, because Outfitter is closed")
 		O:ToggleOutfitterFrame()
 
@@ -1384,6 +1554,153 @@ do
 		O:ShowPanel(1)
 		W.Tick(0.5)
 	end
+end
+
+----------------------------------------
+Step("with the Gamepad UI on, the controller moves into Outfitter's dialogs and menus")
+do
+	local fishing = O:FindOutfitByName("Fishing") or O.Settings.Outfits.Complete[1]
+	local function Top() return W.gamepadFrames[#W.gamepadFrames] end
+	local function Has(frame)
+		for _, shown in ipairs(W.gamepadFrames) do if shown == frame then return true end end
+	end
+	W.gamepadFrames = {}
+
+	-- Off: nothing is handed over
+	O.OutfitMenuActions.OUTFITBAR_CHOOSEICON(O, fishing)
+	W.Tick(0.1)
+	Check(#W.gamepadFrames == 0, "with the Gamepad UI off, Outfitter leaves the controller alone")
+	env.OutfitterChooseIconDialog:Close()
+	W.Tick(0.1)
+
+	W.gamepadUI = true
+	local picker = env.OutfitterChooseIconDialog
+	O.OutfitMenuActions.OUTFITBAR_CHOOSEICON(O, fishing)
+	W.Tick(0.1)
+	Check(Top() == picker, "the icon picker takes the controller when it opens")
+	local special = false
+	for _, name in pairs(env.UISpecialFrames) do if name == "OutfitterChooseIconDialog" then special = true end end
+	Check(#env.UIMenus == 0 and special,
+		"Escape closes it through UISpecialFrames, not Blizzard's UIMenus (that tainted closing the character window)")
+	Check((W.gamepadRefreshes or 0) > 0, "and the controller looks at its buttons again once they're filled in")
+	Check(W.GamepadBack() == true and not picker:IsShown(), "B closes it, like Cancel")
+	Check(not Has(picker), "and gives the controller back")
+
+	O:OpenNameOutfitDialog(nil)
+	W.Tick(0.1)
+	Check(Top() == O.NameOutfitDialog, "the new outfit dialog takes the controller")
+	W.GamepadBack()
+	W.Tick(0.1)
+	Check(not O.NameOutfitDialog:IsShown() and not Has(O.NameOutfitDialog), "B cancels it")
+
+	O:OpenRebuildOutfitDialog(fishing)
+	W.Tick(0.1)
+	Check(Top() == O.RebuildOutfitDialog, "the rebuild dialog takes the controller")
+	W.GamepadBack()
+	W.Tick(0.1)
+	Check(not O.RebuildOutfitDialog:IsShown() and not Has(O.RebuildOutfitDialog), "B cancels it")
+
+	env.OutfitterEditScriptDialog:Open(fishing)
+	W.Tick(0.1)
+	Check(Top() == env.OutfitterEditScriptDialog, "the script dialog takes the controller")
+	W.GamepadBack()
+	W.Tick(0.1)
+	Check(not env.OutfitterEditScriptDialog:IsShown() and not Has(env.OutfitterEditScriptDialog), "B cancels it")
+
+	-- The outfit bar's settings (right-click its handle): a player opened these,
+	-- closed the character window with B, and got the "blocked" popup
+	O.OutfitBar:DragBar_OnClick("RightButton")
+	W.Tick(0.1)
+	local settings = O.OutfitBar.SettingsDialog
+	Check(settings:IsShown() and Top() == settings, "the outfit bar's settings take the controller")
+	Check(#env.UIMenus == 0, "and stay out of Blizzard's UIMenus")
+	W.GamepadBack()
+	W.Tick(0.1)
+	Check(not settings:IsShown() and not Has(settings), "B closes them")
+
+	-- The outfit menu (the arrow by each outfit)
+	O:ShowOutfitMenuAtCursor(fishing)
+	W.Tick(0.2)
+	local menu = O.outfitMenu and O.outfitMenu.menuFrame
+	Check(menu and Top() == menu, "the outfit menu takes the controller")
+	local sub
+	for _, line in ipairs(menu and menu.buttons or {}) do
+		if line.group and line:IsShown() then sub = line break end
+	end
+	Check(sub ~= nil, "(the menu has a line with a submenu)")
+	if sub then
+		-- The cursor on that line opens the submenu (OnEnter), as hovering does
+		W.gamepadCurrent = sub
+		sub:GetScript("OnEnter")(sub)
+		sub:Click()
+		W.Tick(0.1)
+		Check(sub.groupFrame and sub.groupFrame:IsShown() and Top() == sub.groupFrame,
+			"pressing a line with a submenu opens it and moves the controller into it")
+		local leave = sub:GetScript("OnLeave")
+		if leave then leave(sub) end
+		Check(sub.groupFrame:IsShown(), "it stays open when the cursor leaves that line")
+		W.GamepadBack()
+		W.Tick(0.1)
+		Check(not sub.groupFrame:IsShown() and Top() == menu, "B closes the submenu and goes back to the menu")
+	end
+	W.GamepadBack()
+	W.Tick(0.5)
+	Check(O.outfitMenu == nil and not Has(menu), "B on the menu closes it and gives the controller back")
+
+	-- Issue #16: "Update to current items" asked in the game's StaticPopup. Opened by an
+	-- addon with the Gamepad UI on, the game's popup code ran as Outfitter and tainted the
+	-- controller's bindings: closing the character window was "blocked" from then on.
+	-- The question is asked in Outfitter's own window instead.
+	local popups = #W.popups
+	local updated = 0
+	local realSetToCurrent = O.SetOutfitToCurrent
+	O.SetOutfitToCurrent = function(self, outfit) if outfit == fishing then updated = updated + 1 end end
+	O.OutfitMenuActions.SET_CURRENT(O, fishing)
+	W.Tick(0.1)
+	local confirm = env.OutfitterForeverConfirmDialog
+	Check(#W.popups == popups, "Update to current items doesn't open the game's StaticPopup")
+	Check(confirm and confirm:IsShown() and Top() == confirm, "it asks in Outfitter's own window, which takes the controller")
+	Check(confirm and confirm.Text:GetText() == string.format(O.cConfirmSetCurrentMsg, fishing.Name),
+		"with the same question as before")
+	W.GamepadBack()
+	W.Tick(0.1)
+	Check(confirm and not confirm:IsShown() and not Has(confirm) and updated == 0, "B answers no: nothing changes, the controller is given back")
+	O.OutfitMenuActions.SET_CURRENT(O, fishing)
+	W.Tick(0.1)
+	Check(confirm.AcceptButton:GetText() == O.cSetCurrent and confirm.CancelButton:IsShown(), "its buttons are Update and Cancel")
+	confirm.AcceptButton:Click()
+	W.Tick(0.1)
+	Check(updated == 1 and not confirm:IsShown() and not Has(confirm), "Update updates the outfit and closes the window")
+	O.OutfitMenuActions.SET_CURRENT(O, fishing)
+	W.Tick(0.1)
+	confirm:Hide() -- Escape (UISpecialFrames)
+	W.Tick(0.1)
+	Check(updated == 1 and not Has(confirm), "Escape answers no")
+	O.SetOutfitToCurrent = realSetToCurrent
+
+	-- In combat the game turns addon calls away: nothing is asked then
+	W.combat = true
+	local errors = #W.errors
+	O.OutfitMenuActions.OUTFITBAR_CHOOSEICON(O, fishing)
+	W.Tick(0.1)
+	Check(not Has(picker), "in combat a dialog doesn't try to take the controller")
+	picker:Close()
+	W.combat = false
+	-- opened before combat, closed during it: given back once combat ends
+	O.OutfitMenuActions.OUTFITBAR_CHOOSEICON(O, fishing)
+	W.Tick(0.1)
+	W.combat = true
+	picker:Close()
+	W.Tick(0.1)
+	Check(Has(picker), "closed in combat, it's given back later")
+	W.combat = false
+	W.Fire("PLAYER_REGEN_ENABLED")
+	W.Tick(0.1)
+	Check(not Has(picker), "once combat ends")
+	Check(#W.errors == errors, "and nothing the game would block was tried")
+
+	W.gamepadUI = false
+	W.gamepadFrames = {}
 end
 
 ----------------------------------------
@@ -1643,6 +1960,63 @@ do
 		W.Tick(0.5)
 	end
 end
+
+----------------------------------------
+Step("ArkInventory's outfit() rule knows Outfitter's outfits")
+-- Reported: outfit("Resto") in an ArkInventory rule matched nothing. Its own
+-- Outfitter support waits for an addon called "Outfitter"; this one registers
+-- the rule function itself. A small ArkInventory, as its rules module has it.
+do
+	local cleared, original = 0, 0
+	local ark = {
+		Object = {},
+		Environment = {},
+		ItemCacheClear = function() cleared = cleared + 1 end,
+	}
+	ark.Environment.outfit = function(...) original = original + 1 return false end
+	function ark.Register(addon, name, func, overwrite)
+		name = name:lower()
+		if not overwrite and ark.Environment[name] then return false end
+		ark.registeredBy = addon:GetName()
+		ark.Environment[name] = func
+		return true
+	end
+	local builtIn = ark.Environment.outfit
+	Check(not O.ArkInventory.Registered, "nothing is registered while ArkInventory isn't there")
+	rawset(env, "ArkInventoryRules", ark) -- another addon's globals, not Outfitter's
+	rawset(env, "ArkInventory", { Global = { Location = { [1] = {}, [3] = { isOffline = true } } } })
+	W.Fire("ADDON_LOADED", "ArkInventoryRules")
+	Check(O.ArkInventory.Registered and ark.Environment.outfit ~= builtIn and ark.registeredBy == "OutfitterForever",
+		"Outfitter's outfit() replaces ArkInventory's when its rules load")
+	local outfit = ark.Environment.outfit
+	local resto = MakeOutfit("Resto", { HeadSlot = 1002 })
+	Check(cleared > 0, "a new outfit makes ArkInventory sort the bags again")
+	local function Check1(id, loc, ...)
+		ark.Object.h, ark.Object.loc_id = W.ItemLink(id), loc or 1
+		return outfit(...)
+	end
+	Check(Check1(1002, nil, "Resto") == true, "outfit(\"Resto\") matches the outfit's hat")
+	Check(Check1(1002, nil, " resto ") == true, "the name in any case, with spaces around it")
+	Check(Check1(1002, nil, "Other", "Resto") == true, "any of several names")
+	Check(Check1(1002, nil) == true, "outfit() with no name: in any outfit")
+	local before = original
+	Check(Check1(1016, nil, "Resto") == false and original == before + 1,
+		"an item not in it: ArkInventory's own check (ItemRack, Equipment Manager) gets a say")
+	Check(Check1(1002, 3, "Resto") == false, "another character's bags aren't matched")
+	O:DeleteOutfit(resto)
+	Check(Check1(1002, nil, "Resto") == false, "a deleted outfit matches nothing")
+	local real = O.GetOutfitsUsingItem
+	O.GetOutfitsUsingItem = function() error("boom") end
+	local ok = pcall(Check1, 1002, nil, "Resto")
+	O.GetOutfitsUsingItem = real
+	Check(ok, "an error in Outfitter doesn't break ArkInventory's rules")
+	W.Fire("ADDON_LOADED", "ArkInventoryRules")
+	Check(ark.Environment.outfit == outfit, "registered once")
+	ark.Object.h = nil
+	rawset(env, "ArkInventoryRules", nil)
+	rawset(env, "ArkInventory", nil)
+end
+NoErrors()
 
 ----------------------------------------
 Step("the Outfits and Options panels have a plain background")
@@ -2161,6 +2535,66 @@ do
 end
 NoErrors()
 
+Step("the Blizzard window style")
+do
+	local look = env.OutfitterFrame.Look
+	local blizzard = look.Blizzard
+	local C = O.Theme.C
+	if not env.OutfitterFrame:IsShown() then O:ToggleOutfitterFrame() end
+	look.Tabs[3]:Click()
+	W.Tick(0.2)
+	look.DisplaySwitch[3]:Click()
+	Check(look.Swatches[1]:IsVisible() and look.WindowStyles[1]:IsVisible(), "the Colors page shows the window style and color styles")
+	Check(blizzard and not blizzard.Background:IsShown() and not blizzard.Frame:IsShown() and not blizzard.Close:IsShown(),
+		"Forever is the default: no Blizzard art")
+	Check(look.Fill:IsShown() and look.Close:IsShown() and look.Header.bg:IsShown(), "the flat panel, X and header bar show")
+	look.WindowStyles[2]:Click()
+	Check(env.gOutfitter_GlobalSettings.Display.Style == "blizzard", "Blizzard is saved")
+	Check(blizzard.Background:IsShown() and blizzard.Frame:IsShown() and blizzard.Close:IsShown(),
+		"Blizzard: rock background, metal frame and red close button at once")
+	Check(not look.Fill:IsShown() and not look.Close:IsShown() and not look.Header.bg:IsShown() and not look.Header.logo:IsShown(),
+		"the flat panel, X, header bar and its logo go")
+	Check(not look.Footer:IsShown(), "and the footer strip")
+	Check(blizzard.Portrait:GetTexture() == O.Theme.LOGO, "the logo is in the round portrait")
+	-- Opening the window puts it under the character sheet; the close button
+	-- has to stay above the metal frame at the new level
+	env.OutfitterFrame:SetFrameLevel(3)
+	O:OnShow()
+	local base = env.OutfitterFrame:GetFrameLevel()
+	Check(blizzard.Close:GetFrameLevel() > blizzard.Frame:GetFrameLevel() and blizzard.Frame:GetFrameLevel() == base + 50,
+		"the close button is above the metal frame after the window opens (" .. tostring(blizzard.Close:GetFrameLevel()) .. " over "
+		.. tostring(blizzard.Frame:GetFrameLevel()) .. ", window " .. tostring(base) .. ")")
+	look.Tabs[3]:Click()
+	look.DisplaySwitch[3]:Click()
+	local _, _, _, tabX = look.Tabs[1]:GetPoint(1)
+	Check(tabX and tabX >= 56, "the tabs start right of the portrait (x " .. tostring(tabX) .. ")")
+	Check(look.Tabs[1].edges[1]:IsShown(), "each tab is framed")
+	Check(C.title[1] == 1 and C.title[2] == 1 and C.title[3] == 1 and C.orange[3] == 0, "Blizzard colors: white text, gold headings")
+	Check(not look.Swatches[1]:IsVisible() and not look.OwnColors.text.Chip:IsVisible(),
+		"color styles and your own colors are hidden (Forever only)")
+	local reset = look.DisplayReset
+	Check(reset.BlizzardArt and reset.BlizzardArt[2]:IsShown(), "flat buttons get Blizzard's red button art")
+	reset:GetScript("OnMouseDown")(reset)
+	Check(reset.BlizzardArt[2]:GetTexture():find("Down"), "pressed art while held")
+	reset:GetScript("OnMouseUp")(reset)
+	Check(reset.BlizzardArt[2]:GetTexture():find("Up"), "and back")
+	Check(not look.Close.BlizzardArt[2]:IsShown(), "buttons too small for it stay flat")
+	-- A /reload in Blizzard style: the colors are Blizzard's from the start
+	look.WindowStyles[1]:Click()
+	Check(env.gOutfitter_GlobalSettings.Display.Style == nil, "Forever clears the setting")
+	Check(look.Fill:IsShown() and look.Close:IsShown() and not blizzard.Frame:IsShown() and look.Swatches[1]:IsVisible(),
+		"and the flat look is back at once")
+	tabX = select(4, look.Tabs[1]:GetPoint(1))
+	Check(tabX and tabX < 5 and not look.Tabs[1].edges[1]:IsShown(), "the tabs are full width and unframed again")
+	Check(C.title[3] < 0.9, "Forever colors again")
+	look.WindowStyles[2]:Click()
+	look.DisplayReset:Click()
+	Check(env.gOutfitter_GlobalSettings.Display.Style == nil and look.Fill:IsShown(), "Reset puts the Forever style back")
+	look.Tabs[1]:Click()
+	W.Tick(0.2)
+end
+NoErrors()
+
 ----------------------------------------
 Step("player feedback on 1.6: tooltip, reopening, fonts, colors, resets")
 do
@@ -2208,6 +2642,17 @@ do
 	Check(O:IsOpen(), "now Outfitter opens with the character window")
 	openWith:Click()
 	Check(O.Settings.Options.OpenWithCharacter == nil, "and off again")
+
+	-- Stat changes for outfit items (an option, off by default)
+	local statChanges = look.OutfitStatChanges
+	Check(statChanges and AnchoredTo(statChanges, look.Cards[2]) and not statChanges:IsOn(),
+		"Options has Stat changes for outfit items on the Tooltips page, off")
+	if statChanges then
+		statChanges:Click()
+		Check(O.Settings.Options.ShowOutfitStatChanges == true and statChanges:IsOn(), "switching it on is saved")
+		statChanges:Click()
+		Check(O.Settings.Options.ShowOutfitStatChanges == nil and not statChanges:IsOn(), "and off again")
+	end
 
 	-- A long font list scrolls instead of running off the screen
 	local media = env.LibStub:NewLibrary("LibSharedMedia-3.0", 1)
@@ -2393,6 +2838,110 @@ end
 NoErrors()
 
 ----------------------------------------
+Step("every stat in the Generate Outfit menu is read from Forever's tooltips")
+-- Reported in 1.11.2: generating an outfit for Spell Healing said no items had
+-- it, while wearing Naga Battle Gloves ("Equip: Increases healing done by up
+-- to 15 and damage done by up to 5 for all magical spells and effects.").
+-- Only the "+N Stat" base stats were read; every other stat found nothing.
+do
+	W.globalStrings.ITEM_SPELL_TRIGGER_ONEQUIP = "Equip:"
+	local tooltip = O.TooltipLib:SharedTooltip()
+	local function Read(lines)
+		tooltip:ClearLines()
+		for i, line in ipairs(lines) do
+			tooltip:AddLine(line)
+			env[tooltip:GetName() .. "TextLeft" .. i]:SetText(line)
+		end
+		return O.TooltipLib:StatsForTooltip(tooltip)
+	end
+	-- Tooltip lines as the game shows them (from players' screenshots where marked)
+	local samples = {
+		{ "Equip: Increases healing done by up to 15 and damage done by up to 5 for all magical spells and effects.",
+			{ ITEM_MOD_SPELL_HEALING_DONE_SHORT = 15, ITEM_MOD_SPELL_DAMAGE_DONE_SHORT = 5 } }, -- screenshot
+		{ "Equip: Increases damage and healing done by magical spells and effects by up to 16.",
+			{ ITEM_MOD_SPELL_HEALING_DONE_SHORT = 16, ITEM_MOD_SPELL_DAMAGE_DONE_SHORT = 16 } }, -- screenshot
+		{ "Equip: Increases healing done by spells and effects by up to 22.", { ITEM_MOD_SPELL_HEALING_DONE_SHORT = 22 } },
+		{ "Equip: +6 Attack Power.", { ITEM_MOD_ATTACK_POWER_SHORT = 6 } }, -- screenshot
+		{ "Equip: +24 ranged Attack Power.", { ITEM_MOD_RANGED_ATTACK_POWER_SHORT = 24 } },
+		{ "106 Armor", { ITEM_MOD_EXTRA_ARMOR_SHORT = 106 } }, -- screenshot
+		{ "Equip: Increases spell power by 9.", { ITEM_MOD_SPELL_POWER_SHORT = 9 } },
+		{ "Equip: Improves your chance to get a critical strike with spells by 1%.", { ITEM_MOD_CRIT_SPELL_RATING_SHORT = 1 } },
+		{ "Equip: Improves your chance to hit with spells by 2%.", { ITEM_MOD_HIT_SPELL_RATING_SHORT = 2 } },
+		{ "Equip: Improves your chance to get a critical strike by 1%.", { ITEM_MOD_CRIT_RATING_SHORT = 1 } },
+		{ "Equip: Improves your chance to hit by 1%.", { ITEM_MOD_HIT_RATING_SHORT = 1 } },
+		{ "Equip: Increases your chance to dodge an attack by 1%.", { ITEM_MOD_DODGE_RATING_SHORT = 1 } },
+		{ "Equip: Increases your chance to parry an attack by 1%.", { ITEM_MOD_PARRY_RATING_SHORT = 1 } },
+		{ "Equip: Increases your chance to block attacks with a shield by 2%.", { ITEM_MOD_BLOCK_RATING_SHORT = 2 } },
+		{ "Equip: Increased Defense +7.", { ITEM_MOD_DEFENSE_SKILL_RATING_SHORT = 7 } },
+		{ "Equip: Restores 4 mana per 5 sec.", { ITEM_MOD_POWER_REGEN0_SHORT = 4 } },
+		{ "Equip: Restores 3 health per 5 sec.", { ITEM_MOD_HEALTH_REGEN_SHORT = 3 } },
+		{ "Equip: Increases your attack speed by 1%.", { ITEM_MOD_HASTE_RATING_SHORT = 1 } },
+		{ "+20 Mana", { ITEM_MOD_MANA_SHORT = 20 } },
+	}
+	local realStatsForLink = O.TooltipLib.StatsForLink
+	local current
+	O.TooltipLib.StatsForLink = function(lib, link) return Read(current) end
+	local found = {}
+	for _, sample in ipairs(samples) do
+		current = { "Test Item", "Soulbound", "+4 Stamina", sample[1], "Durability 75 / 75" }
+		local values = O.ItemStatsLib:statsForLink(W.ItemLink(1002)).values
+		for name, amount in pairs(sample[2]) do
+			Check(values[env[name]] == amount, sample[1] .. " gives " .. name .. " " .. amount
+				.. " (got " .. tostring(values[env[name]]) .. ")")
+			local stat = O:GetStatByID(env[name])
+			Check(stat ~= nil, name .. " is in the menu")
+			if stat and stat:GetUncachedItemScore({ Link = W.ItemLink(1002) }) == amount then found[env[name]] = true end
+		end
+	end
+	current = { "Barbaric Harness", "+7 Strength", "Enchanted: Stamina +3 and Armor +24" } -- screenshot
+	local values = O.ItemStatsLib:statsForLink(W.ItemLink(1002)).values
+	Check(values[env.ITEM_MOD_EXTRA_ARMOR_SHORT] == nil, "an enchant's line isn't read as the item's own")
+	-- Resistances: "+10 Fire Resistance" under the stat menu's ID ("Fire")
+	Check(Read({ "+10 RESISTANCE2_NAME Resistance" }) ~= nil
+		and O.ItemStatsLib.statNormalization["RESISTANCE2_NAME Resistance"] == "RESISTANCE2_NAME", "resistance lines")
+	for _, id in ipairs({ "RESISTANCE2_NAME", "RESISTANCE3_NAME", "RESISTANCE4_NAME", "RESISTANCE5_NAME", "RESISTANCE6_NAME" }) do
+		found[id] = O.ItemStatsLib.statNormalization[id .. " Resistance"] == id or nil
+	end
+	-- Base stats are read as STA etc. (tested above); item level comes from the item's info
+	for _, id in ipairs({ "STA", "STR", "INT", "AGI", "SPI", "TOTAL_STATS" }) do found[id] = true end
+	current = { "Test Item" }
+	local level = O:GetStatByID("ITEM_LEVEL"):GetUncachedItemScore({ Link = W.ItemLink(1002) })
+	found.ITEM_LEVEL = (level or 0) > 0 or nil
+	-- Every stat the menu offers can be found on some item
+	for _, category in ipairs(O.StatCategories) do
+		if category.GetNumStats and category.CategoryID ~= "Pawn" and category.CategoryID ~= "WeightsWatcher"
+		and category.CategoryID ~= "TankPoints" then
+			for index = 1, category:GetNumStats() do
+				local id = category:GetIndexedStat(index).ID
+				Check(found[id], "the menu's " .. tostring(id) .. " is read from some tooltip line")
+			end
+		end
+	end
+
+	-- Generating an outfit for Spell Healing picks the item with it
+	local healing = env.ITEM_MOD_SPELL_HEALING_DONE_SHORT
+	O.TooltipLib.StatsForLink = function(lib, link)
+		if W.ItemIDFromLink(link) == 1002 then return Read(samples[1][1] and { samples[1][1] }) end
+		return {}
+	end
+	local cache = O:GetInventoryCache()
+	local function ClearScores()
+		for _, items in pairs(cache.ItemsBySlot) do
+			for _, item in ipairs(items) do item.ScoreCache = nil end
+		end
+	end
+	ClearScores()
+	local outfit = O:GenerateSmartOutfit("Test healing", { { StatID = healing } }, cache, true)
+	local head = outfit and outfit:GetItems().HeadSlot
+	Check(head and head.Code == 1002, "an outfit for Spell Healing has the healing item")
+	O.TooltipLib.StatsForLink = realStatsForLink
+	ClearScores()
+	tooltip:ClearLines()
+	W.globalStrings.ITEM_SPELL_TRIGGER_ONEQUIP = nil
+end
+NoErrors()
+
+----------------------------------------
 -- Tooltip lines the game hides from addons (the minimap's mouseover tooltip,
 -- seen right after login: "attempt to index local 'vTextString' (a secret
 -- string value)" from the Mining script)
@@ -2457,7 +3006,57 @@ do
 
 	for _, name in ipairs({ "OFSecretTipTextLeft1", "OFSecretTipTextLeft2", "OFSecretTip2TextLeft1" }) do env[name] = nil end
 end
+----------------------------------------
+Step("a scheduled task that errors doesn't stop the others")
+-- One error left the scheduler marked as running, so nothing scheduled ran
+-- again that session (the font re-apply after login among them)
+do
+	local ran = false
+	O.SchedulerLib:ScheduleTask(0.1, function() error("test error") end)
+	O.SchedulerLib:ScheduleTask(0.2, function() ran = true end)
+	W.Tick(0.5)
+	Check(ran, "the task after the error still ran")
+	Check(not O.SchedulerLib.OnUpdateRunning, "the scheduler isn't left running")
+	Check(tostring(W.errors[#W.errors]):find("test error", 1, true) ~= nil, "the error is still reported")
+	reportedErrors = #W.errors   -- that error was the point
+end
+
+----------------------------------------
+Step("headings show when the window opens in a font of your own")
+-- Reported in 1.11.2: the tabs under the header were sometimes empty. The game
+-- loads a font only once something on screen uses it; the tabs were given the
+-- heading font while the window was closed and never set again.
+do
+	local look = env.OutfitterFrame.Look
+	if O:IsOpen() then O:ToggleOutfitterFrame() end
+	W.Tick(2)
+	W.lazyFonts = true
+	local display = env.gOutfitter_GlobalSettings.Display
+	display.Font, display.HeadingFont = "Fonts\\Lazy1.ttf", "Fonts\\Lazy2.ttf"
+	look.TextSize.Box:GetScript("OnEnterPressed")(look.TextSize.Box)
+	W.Tick(2)
+	Check(not W.loadedFonts["Fonts\\Lazy2.ttf"], "the heading font isn't loaded while the window is closed")
+	O:ToggleOutfitterFrame()
+	W.Tick(0.5)
+	for index, tab in ipairs(look.Tabs) do
+		Check(tab.text:GetFont() == "Fonts\\Lazy2.ttf" and W.TextDrawn(tab.text),
+			"tab " .. index .. " shows its name in the heading font")
+	end
+	Check(W.TextDrawn(look.Header.text), "the header bar shows its text")
+	O:ToggleOutfitterFrame()
+	display.Font, display.HeadingFont = nil, nil
+	W.lazyFonts = nil
+	look.TextSize.Box:GetScript("OnEnterPressed")(look.TextSize.Box)
+	W.Tick(2)
+end
+
 NoErrors()
+
+-- Issue #16: with the Gamepad UI on, a StaticPopup an addon opens taints the
+-- controller's bindings. Outfitter asks its questions in its own window.
+if #W.popups > 0 then
+	Fail("the addon opened the game's StaticPopup (" .. table.concat(W.popups, ", ") .. ")")
+end
 
 for name in pairs(W.replacedBlizzardScripts) do
 	Fail("the addon set (instead of hooking) the script " .. name .. " on Blizzard's frame")

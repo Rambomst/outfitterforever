@@ -306,6 +306,19 @@ state = Session(state, function(S)
 	Check(S.env.OutfitterFrame:GetScale() == 1, "and the window is its normal size")
 	local size = row and select(2, S.env[row:GetName() .. "OutfitName"]:GetFont())
 	Check(size == 12, "with normal text")
+	S.env.gOutfitter_GlobalSettings.Display.Style = "blizzard"
+end)
+-- The Blizzard window style after a reload: the flat pieces are put away from the start
+state = Session(state, function(S)
+	OpenWindow(S)
+	local look = S.env.OutfitterFrame.Look
+	Check(look.Blizzard.Frame:IsShown() and look.Blizzard.Close:IsShown(), "Blizzard style: the metal frame and red close button after a reload")
+	Check(not look.Close:IsShown() and not look.Fill:IsShown() and not look.Header.bg:IsShown(),
+		"and no flat X, panel or header bar")
+	Check(not look.Footer:IsShown(), "and no footer strip")
+	local _, _, _, tabX = look.Tabs[1]:GetPoint(1)
+	Check(tabX and tabX >= 56, "the tabs start right of the portrait")
+	S.env.gOutfitter_GlobalSettings.Display.Style = nil
 end)
 
 -- Copy from another character (since 1.8.0): each character's outfits are saved

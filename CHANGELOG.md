@@ -1,5 +1,91 @@
 # Changelog
 
+## 1.12.3
+
+- **Fixed:** hovering a ring, trinket or one-hand weapon while wearing two showed the outfit comparison on top of one of the game's two comparisons. It now goes after them, on whichever side has room. Thanks marsui20393 (issue #18).
+
+## 1.12.2
+
+- **Fixed:** with the Gamepad UI on, after "Update to current items", "Rebuild" or "Delete" in an outfit's menu, closing the character window or backing out of a menu said "OutfitterForever has been blocked from an action only available to the Blizzard UI". Outfitter now asks these questions in its own small window instead of the game's popup. The controller moves into it: A picks a button, B answers no. Thanks patnodewf for the taint log (issue #16).
+
+## 1.12.1
+
+- **Fixed:** the red close button didn't show in the Blizzard window style (the metal frame's corner was drawn over it).
+
+## 1.12.0
+
+- **New:** a Blizzard window style. Display → Colors → Window style → Blizzard gives Outfitter's window the game's own look, like the character window: metal frame, rock background, the logo in a round portrait, the red close button and red buttons. It switches straight away; pick Forever to go back. The color styles and your own colors are for the Forever style.
+
+## 1.11.4
+
+- **Fixed:** ArkInventory rules like `outfit("Resto")` didn't find Outfitter Forever's outfits (ArkInventory looked for an addon called "Outfitter"). They work now, and the bags sort again when you add, change, rename or delete an outfit. ItemRack and Equipment Manager sets still work in the same rule.
+
+## 1.11.3
+
+- **Fixed:** generating or rebuilding an outfit for a stat other than Strength, Agility, Stamina, Intellect or Spirit said "no items with that stat were found". Spell Healing, Spell Damage, Spell Power, Attack Power, armor, hit, crit, dodge, parry, block, defense, mana and health regeneration, resistances and item level are all read from your gear now, including "Equip:" lines like "Increases healing done by up to 15". Attack Power and Ranged Attack Power are in the stat list too.
+- **Fixed:** the Outfits / Options / Display tabs at the top of the window could show no names when you use a font of your own. The text is drawn again once the font has loaded.
+- **Fixed:** after any error in a delayed task, Outfitter's other delayed tasks stopped for the rest of the session.
+
+## 1.11.2
+
+From a player's report, thank you!
+
+- **Fixed:** the ranged slot (idols, librams, totems, bows, guns, wands and thrown weapons) could be missing its checkbox when editing an outfit, so a Druid's idol was never part of an outfit and never swapped. The checkbox is always there now.
+
+## 1.11.1
+
+From a player's idea, thank you!
+
+- **Changed:** arrows and bullets in Odds 'n Ends now show as one line per kind instead of one line for every stack. Ammo that one of your outfits uses isn't listed there at all.
+- **Fixed:** an item from an outfit you deleted or changed now shows up in Odds 'n Ends straight away, instead of only after your bags changed.
+
+## 1.11.0
+
+From a player's idea, thank you!
+
+- **New:** "Stat changes for outfit items" option on the Tooltips page of Options (off by default). When you compare an item, the comparisons with your outfits' items now also show the green and red +/- stat changes, the same way the game shows them for the item you're wearing. Handy for checking an upgrade for gear you aren't wearing right now. It needs "Outfits in item comparisons" on.
+
+## 1.10.0
+
+From a bear tank's idea, thank you!
+
+- **New:** three dungeon options in the Bear Form and Cat Form outfits' automation settings. They also count raids.
+  - **Don't equip in dungeons:** shifting into that form inside a dungeon doesn't change your gear. Tick it on Cat to keep your tank gear on while you shift to Cat.
+  - **Keep on in dungeons (any form):** leaving the form inside a dungeon doesn't take the outfit off.
+  - **Wear when entering a dungeon:** the outfit goes on whenever you zone into a dungeon, including from a summon, in any form. If you arrive in a fight, it goes on when the fight ends.
+
+## 1.9.9
+
+From a controller player's report, thank you!
+
+- **Fixed:** with the Gamepad UI on, pressing A on a menu line with an arrow (Key Binding, Title, Outfit display, Bank, Script) showed its submenu, but the cursor couldn't move into it or leave it. Now A opens the submenu with the cursor inside, and B closes it again.
+
+## 1.9.8
+
+More for controller players, thank you for the idea!
+
+- **New:** with the game's Gamepad UI turned on, the controller cursor now moves into Outfitter's menus and windows when they open: an outfit's menu, the icon picker, new outfit, rebuild, script settings, the outfit bar's settings and "copy from another character". Press A on a menu line with an arrow to open its submenu, and B to close a menu or window.
+- **Fixed:** closing the character window while the outfit bar's settings or the icon picker was open could bring up "OutfitterForever has been blocked from an action only available to the Blizzard UI". Escape still closes them.
+
+## 1.9.7
+
+From a controller player's idea, thank you!
+
+- **Fixed:** with the game's Gamepad UI turned on, the controller couldn't move to the Outfitter tab at the top of the character window's stats pane. You can now move to it with the D-pad and press A to open Outfitter.
+
+## 1.9.6
+
+From a paladin player's report, thank you!
+
+- **Fixed:** outfits using the "Has buff" or "Has debuff" script (one for Devotion Aura and one for Retribution Aura, say) could swap back and forth in combat once you used an ability, trying to put the other outfit on. In combat the game hides your buffs from addons, and Outfitter took that as "the buff is gone". Now nothing changes while it can't see your buffs.
+- **Changed:** those outfits now catch up as soon as combat ends, so an aura you switch in a fight puts the right outfit on when the fight is over.
+
+## 1.9.5
+
+From a druid player's report, thank you!
+
+- **Fixed:** an outfit with no script (a healing set, say) could put itself on: after a Hearthstone or teleport, or now and then in a dungeon, even while you were in Bear Form. Your Bear or Cat outfit was being taken off whenever the game refreshed your talents, and Outfitter then went back to the last complete outfit you'd worn. Form outfits now stay on while you're in the form.
+
 ## 1.9.4
 
 From a hunter player's report, thank you!

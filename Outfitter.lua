@@ -503,7 +503,14 @@ Outfitter.cUniqueGemItemIDs =
 	[93410] = "FACET2", -- Mysterious
 }
 
-StaticPopupDialogs.OUTFITTER_CANT_RELOADUI =
+-- Outfitter's yes/no questions. They're shown in Outfitter's own window
+-- (Outfitter:ShowConfirm, OutfitterLook.lua), not the game's StaticPopup: with the
+-- Gamepad UI on, a popup an addon opens runs the game's controller code for popups
+-- as that addon, and that code taints the controller's button bindings for the rest
+-- of the session ("blocked from an action" when closing the character window).
+Outfitter.ConfirmDialogs = {}
+
+Outfitter.ConfirmDialogs.OUTFITTER_CANT_RELOADUI =
 {
 	text = Outfitter.cCantReloadUI,
 	button1 = OKAY,
@@ -515,7 +522,7 @@ StaticPopupDialogs.OUTFITTER_CANT_RELOADUI =
 	showAlert = 1,
 }
 
-StaticPopupDialogs.OUTFITTER_SERVER_FULL =
+Outfitter.ConfirmDialogs.OUTFITTER_SERVER_FULL =
 {
 	text = Outfitter.cTooManyServerOutfits,
 	button1 = OKAY,
@@ -527,7 +534,7 @@ StaticPopupDialogs.OUTFITTER_SERVER_FULL =
 	showAlert = 1,
 }
 
-StaticPopupDialogs.OUTFITTER_CANT_SET_ICON =
+Outfitter.ConfirmDialogs.OUTFITTER_CANT_SET_ICON =
 {
 	text = Outfitter.cCantSetIcon,
 	button1 = Outfitter.cChangeIcon,
@@ -540,7 +547,7 @@ StaticPopupDialogs.OUTFITTER_CANT_SET_ICON =
 	showAlert = 1,
 }
 
-StaticPopupDialogs.OUTFITTER_CONFIRM_DELETE =
+Outfitter.ConfirmDialogs.OUTFITTER_CONFIRM_DELETE =
 {
 	text = Outfitter.cConfirmDeleteMsg,
 	button1 = DELETE,
@@ -551,7 +558,7 @@ StaticPopupDialogs.OUTFITTER_CONFIRM_DELETE =
 	hideOnEscape = 1
 }
 
-StaticPopupDialogs.OUTFITTER_CONFIRM_REBUILD =
+Outfitter.ConfirmDialogs.OUTFITTER_CONFIRM_REBUILD =
 {
 	text = Outfitter.cConfirmRebuildMsg,
 	button1 = Outfitter.cRebuild,
@@ -562,7 +569,7 @@ StaticPopupDialogs.OUTFITTER_CONFIRM_REBUILD =
 	hideOnEscape = 1,
 }
 
-StaticPopupDialogs.OUTFITTER_CONFIRM_SET_CURRENT =
+Outfitter.ConfirmDialogs.OUTFITTER_CONFIRM_SET_CURRENT =
 {
 	text = Outfitter.cConfirmSetCurrentMsg,
 	button1 = Outfitter.cSetCurrent,
@@ -1057,10 +1064,13 @@ function Outfitter:OutfitterButtonAdjust()
 end
 
 -- Forever: Outfitter's own button sits over the Equipment Manager tab at the
--- top of the stats pane, so that tab opens Outfitter. It is Outfitter's frame,
--- a child of Blizzard's tab strip so it shows and hides with it; nothing of
--- Blizzard's is changed or hooked. The small button by the pane's arrow is
--- used when the strip is hidden (stats pane collapsed) or the option is off.
+-- top of the stats pane, so that tab opens Outfitter. It lives in Outfitter's
+-- own holder frame, which shows and hides with Blizzard's tab strip. It isn't
+-- a child of the strip: with the Gamepad UI on, the game tells controller
+-- navigation to skip the strip and everything in it (its tabs are switched
+-- with the bumpers), so a tab inside it could never be reached. The small
+-- button by the pane's arrow is used when the strip is hidden (stats pane
+-- collapsed) or the option is off.
 function Outfitter:CreateSidebarTab()
 	if self.SidebarTab or not IsForever then
 		return self.SidebarTab
@@ -1073,7 +1083,16 @@ function Outfitter:CreateSidebarTab()
 		return nil
 	end
 
-	local vTab = CreateFrame("CheckButton", "OutfitterSidebarTab", vTabs)
+	-- Same parent and place as the strip, and visible exactly when it is
+	local vHolder = CreateFrame("Frame", "OutfitterSidebarTabHolder", vTabs:GetParent() or CharacterFrame)
+	vHolder:SetAllPoints(vTabs)
+	vHolder:SetFrameLevel(vTabs:GetFrameLevel())
+	vHolder:SetShown(vTabs:IsShown())
+	vTabs:HookScript("OnShow", function () vHolder:Show() end)
+	vTabs:HookScript("OnHide", function () vHolder:Hide() end)
+	self.SidebarTabHolder = vHolder
+
+	local vTab = CreateFrame("CheckButton", "OutfitterSidebarTab", vHolder)
 
 	vTab:SetAllPoints(vEMTab)
 	vTab:SetFrameLevel(vEMTab:GetFrameLevel() + 5)
@@ -1170,6 +1189,107 @@ function Outfitter:SetUseSidebarTab(pUseTab)
 	self.Settings.Options.DisableSidebarTab = not pUseTab
 	self:UpdateSidebarTab()
 	self:Update(false)
+end
+
+----------------------------------------
+-- Gamepad UI (Forever, issue #15)
+----------------------------------------
+-- With the game's Gamepad UI on, the controller cursor only moves inside the
+-- window the game has handed it (GamepadMode.FrameControlsManager). Blizzard's
+-- windows hand themselves over as they open; Outfitter's dialogs and menus do
+-- the same here, and hand it back as they close. The manager turns addon calls
+-- away in combat, so nothing is handed over then, and a window closed in combat
+-- is given back once combat ends.
+
+Outfitter.GamepadFrames = {}
+
+function Outfitter:GetGamepadManager()
+	if not (InputUtil and InputUtil.IsGamepadUIEnabled and GamepadMode and GamepadMode.FrameControlsManager) then
+		return nil
+	end
+	if not InputUtil.IsGamepadUIEnabled() then
+		return nil
+	end
+	return GamepadMode.FrameControlsManager
+end
+
+function Outfitter:GamepadFrameShown(pFrame, pIsPopup)
+	if self.GamepadFrames[pFrame] then
+		return true
+	end
+	local vManager = self:GetGamepadManager()
+	if not vManager or InCombatLockdown() then
+		return false
+	end
+	self.GamepadFrames[pFrame] = true
+	vManager:FrameShown(pFrame, pIsPopup)
+	-- A dialog fills in some of its buttons as it opens: look again a moment later
+	self.SchedulerLib:ScheduleTask(0.05, function ()
+		if pFrame:IsVisible() and not InCombatLockdown() and SmartNavigation
+		and SmartNavigation.GetActiveFrame and SmartNavigation:GetActiveFrame() == pFrame then
+			SmartNavigation:RefreshButtonGroups()
+		end
+	end)
+	return true
+end
+
+function Outfitter:GamepadFrameHidden(pFrame)
+	if not self.GamepadFrames[pFrame] or InCombatLockdown() then
+		return
+	end
+	self.GamepadFrames[pFrame] = nil
+	local vManager = GamepadMode and GamepadMode.FrameControlsManager
+	if vManager then
+		vManager:FrameHidden(pFrame)
+	end
+end
+
+function Outfitter:GamepadCombatEnded()
+	for vFrame in pairs(self.GamepadFrames) do
+		if not vFrame:IsShown() then
+			self:GamepadFrameHidden(vFrame)
+		end
+	end
+end
+
+-- pClose closes the dialog the way its Cancel button does; the controller's B
+-- button runs it (the game looks for SmartNavigationCloseHandler first)
+function Outfitter:UseGamepadNavigation(pFrame, pClose)
+	if not pFrame or pFrame.OutfitterGamepad then
+		return
+	end
+	pFrame.OutfitterGamepad = true
+	pFrame:HookScript("OnShow", function (pShown) Outfitter:GamepadFrameShown(pShown) end)
+	pFrame:HookScript("OnHide", function (pHidden) Outfitter:GamepadFrameHidden(pHidden) end)
+	if pClose then
+		pFrame.SmartNavigationCloseHandler = function (pDialog)
+			pClose(pDialog)
+			return true
+		end
+	end
+	if pFrame:IsVisible() then
+		self:GamepadFrameShown(pFrame)
+	end
+end
+
+-- Outfitter's menus (its own copy of LibDropdown) call these as they open and close
+Outfitter.LibDropdown.GamepadShown = function (pMenu, pIsPopup)
+	if not pMenu.SmartNavigationCloseHandler then
+		pMenu.SmartNavigationCloseHandler = function (pOpenMenu)
+			if pOpenMenu.rootMenu then
+				pOpenMenu:Hide() -- releases it, as Escape does
+			else
+				pOpenMenu.gamepadFocused = nil
+				Outfitter:GamepadFrameHidden(pOpenMenu)
+				pOpenMenu:Hide()
+			end
+			return true
+		end
+	end
+	return Outfitter:GamepadFrameShown(pMenu, pIsPopup)
+end
+Outfitter.LibDropdown.GamepadHidden = function (pMenu)
+	Outfitter:GamepadFrameHidden(pMenu)
 end
 
 function Outfitter_OnAddonCompartmentClick(addonName, buttonName)
@@ -1479,6 +1599,7 @@ function Outfitter:RegenDisabled(pEvent)
 end
 
 function Outfitter:RegenEnabled(pEvent)
+	self:GamepadCombatEnded()
 	self:BeginEquipmentUpdate()
 	self.InCombat = false
 	local vWaited = next(self.CombatWaitOutfits) -- Forever: the outfits that waited are on now
@@ -1891,13 +2012,13 @@ end
 function Outfitter:AskRebuildOutfit(pOutfit)
 	self.OutfitToRebuild = pOutfit
 
-	StaticPopup_Show("OUTFITTER_CONFIRM_REBUILD", self.OutfitToRebuild.Name)
+	self:ShowConfirm("OUTFITTER_CONFIRM_REBUILD", self.OutfitToRebuild.Name)
 end
 
 function Outfitter:AskSetCurrent(pOutfit)
 	self.OutfitToRebuild = pOutfit
 
-	StaticPopup_Show("OUTFITTER_CONFIRM_SET_CURRENT", self.OutfitToRebuild.Name)
+	self:ShowConfirm("OUTFITTER_CONFIRM_SET_CURRENT", self.OutfitToRebuild.Name)
 end
 
 function Outfitter:RebuildOutfit(pOutfit)
@@ -1971,7 +2092,7 @@ end
 
 function Outfitter:AskDeleteOutfit(pOutfit)
 	gOutfitter_OutfitToDelete = pOutfit
-	StaticPopup_Show("OUTFITTER_CONFIRM_DELETE", gOutfitter_OutfitToDelete.Name)
+	self:ShowConfirm("OUTFITTER_CONFIRM_DELETE", gOutfitter_OutfitToDelete.Name)
 end
 
 function Outfitter:DeleteSelectedOutfit()
@@ -3760,7 +3881,7 @@ function Outfitter:DepositOutfitUnique(pOutfit)
 	self:DepositOutfit(pOutfit, true)
 end
 
-StaticPopupDialogs.OUTFITTER_CONFIRM_RESET =
+Outfitter.ConfirmDialogs.OUTFITTER_CONFIRM_RESET =
 {
 	text = Outfitter.cConfirmResetMsg,
 	button1 = Outfitter.cReset,
@@ -3779,7 +3900,7 @@ function Outfitter:AskReset(param)
 
 	-- Ask the user if they're certain before resetting the entire addon
 	else
-		StaticPopup_Show("OUTFITTER_CONFIRM_RESET")
+		self:ShowConfirm("OUTFITTER_CONFIRM_RESET")
 	end
 end
 
@@ -4376,6 +4497,7 @@ end
 function Outfitter:OpenNameOutfitDialog(pOutfit)
 	if not self.NameOutfitDialog then
 		self.NameOutfitDialog = Outfitter:New(Outfitter._NameOutfitDialog, UIParent)
+		self:UseGamepadNavigation(self.NameOutfitDialog, function (pDialog) pDialog:Cancel() end)
 	end
 	self.NameOutfitDialog:Open(pOutfit)
 end
@@ -4383,6 +4505,7 @@ end
 function Outfitter:OpenRebuildOutfitDialog(pOutfit)
 	if not self.RebuildOutfitDialog then
 		self.RebuildOutfitDialog = Outfitter:New(Outfitter._RebuildOutfitDialog, UIParent)
+		self:UseGamepadNavigation(self.RebuildOutfitDialog, function (pDialog) pDialog:Cancel() end)
 	end
 	self.RebuildOutfitDialog:Open(pOutfit)
 end
@@ -4831,8 +4954,10 @@ function Outfitter:TradeSkillIsCooking()
 end
 
 -- True if the player has an aura with this name (a buff, or a debuff with the
--- filter "HARMFUL"). Auras can't be read in combat on Forever (the call throws),
--- so this returns nil then, meaning "unknown": callers should change nothing.
+-- filter "HARMFUL"). Auras can't be read in combat on Forever: the call throws,
+-- or answers "no such aura" even when it's there. So in combat only a found aura
+-- counts, and anything else returns nil, meaning "unknown": callers should change
+-- nothing.
 function Outfitter:PlayerHasAuraNamed(pName, pFilter)
 	if not pName or pName == "" then
 		return false
@@ -4841,7 +4966,13 @@ function Outfitter:PlayerHasAuraNamed(pName, pFilter)
 	if not vSucceeded then
 		return nil
 	end
-	return type(vAuraData) == "table"
+	if type(vAuraData) == "table" then
+		return true
+	end
+	if InCombatLockdown() then
+		return nil
+	end
+	return false
 end
 
 function Outfitter:GetBuffTooltipText(pBuffIndex)
@@ -5389,7 +5520,7 @@ function Outfitter:Initialize()
 	if tonumber(C_AddOns.GetAddOnMetadata("Outfitter", "X-ReloadTag")) ~= 2 then
 		OutfitterMinimapButton:Hide() -- Remove access to Outfitter so more errors don't start coming up
 		OutfitterButtonFrame:Hide()
-		StaticPopup_Show("OUTFITTER_CANT_RELOADUI")
+		self:ShowConfirm("OUTFITTER_CANT_RELOADUI")
 		return
 	end
 	--]]--
@@ -5454,8 +5585,9 @@ function Outfitter:Initialize()
 		self.cSlotIDs[vInventorySlot] = vSlotID
 		self.cSlotIDToInventorySlot[vSlotID] = vInventorySlot
 	end
-	-- Make sure the ranged slot checkbox is not visible in classic pandaria/mainline (Forever has the slot)
-	if (IsMainline and not IsForever) or IsClassicPandaria then
+	-- Make sure the ranged slot checkbox is not visible in classic pandaria/mainline.
+	-- Forever has the slot (bows, wands, idols, librams, totems) whatever expansion level it reports
+	if not IsForever and (IsMainline or IsClassicPandaria) then
 		if _G["OutfitterEnableRangedSlot"] then
 			OutfitterEnableRangedSlot:Hide()
 		end
@@ -8367,6 +8499,9 @@ function Outfitter._ExtendedCompareTooltip:ShowCompareItem()
 		return
 	end
 
+	-- The item under the mouse, for the stat changes on each outfit's tooltip
+	self.HoveredLink = vLink
+
 	local vTooltipItemFamilyName,
 	      vTooltipItemLink,
 	      vTooltipItemQuality,
@@ -8386,16 +8521,8 @@ function Outfitter._ExtendedCompareTooltip:ShowCompareItem()
 		return
 	end
 
-	-- Figure out which direction to stack in
-	local vLeftDist = GameTooltip:GetLeft() or 0
-	local vRightDist = GetScreenWidth() - (GameTooltip:GetRight() or 0)
+	-- Append the 'used by' info on shopping tooltips
 
-	self.LeftToRight = vLeftDist < vRightDist
-
-	-- Figure out which tooltip to attach to and
-	-- append the 'used by' info on shopping tooltips
-
-	self.AnchorToTooltip = nil
 	for vIndex, vShoppingTooltip in ipairs(GameTooltip.shoppingTooltips) do
 		--local _, vShoppingLink = vShoppingTooltip:GetItem() -- orig
 		local vShoppingLink = Outfitter:GetLinkFromTooltip(vShoppingTooltip)
@@ -8405,16 +8532,11 @@ function Outfitter._ExtendedCompareTooltip:ShowCompareItem()
 			Outfitter:AddOutfitsUsingItemToTooltip(vShoppingTooltip, vShoppingItemInfo)
 			vShoppingTooltip:Show()
 		end
-
-		-- Keep the first shopping tooltip for an anchor since it's the one Blizzard positions at the end
-		if not self.AnchorToTooltip then
-			self.AnchorToTooltip = vShoppingTooltip
-		end
 	end
 
-	if not self.AnchorToTooltip then
-		self.AnchorToTooltip = GameTooltip
-	end
+	-- Figure out which tooltip to attach to and which direction to stack in
+
+	self.AnchorToTooltip, self.LeftToRight = self:FindAnchor(GameTooltip, GameTooltip.shoppingTooltips)
 
 	-- Determine which slots need to be examined
 
@@ -8470,6 +8592,50 @@ function Outfitter._ExtendedCompareTooltip:ShowCompareItem()
 		if not self:ShoppingItemIsShown(vItem.Item) then
 			self:AddShoppingLink(vItem.OutfitName, vItem.Item.Name, vItem.Link)
 		end
+	end
+end
+
+-- Returns the tooltip to put the outfits' comparisons next to, and true to stack them
+-- to the right of it (false: to the left). The game's comparisons sit on one side of the
+-- item's tooltip, and which of them is outermost depends on that side (two of them for
+-- rings, trinkets and one-hand weapons), so this goes by where they are on screen:
+-- the outermost tooltip on the side with more room left. Nothing is ever placed on top
+-- of a tooltip that's showing.
+function Outfitter._ExtendedCompareTooltip:FindAnchor(pTooltip, pShoppingTooltips)
+	local function Edges(pFrame)
+		local vSucceeded, vLeft, vRight = pcall(function () return pFrame:GetLeft(), pFrame:GetRight() end)
+		if not vSucceeded or type(vLeft) ~= "number" or type(vRight) ~= "number"
+		or (canaccessvalue and (not canaccessvalue(vLeft) or not canaccessvalue(vRight))) then
+			return nil
+		end
+		return vLeft, vRight
+	end
+
+	local vLeftMost, vRightMost = pTooltip, pTooltip
+	local vOuterLeft, vOuterRight = Edges(pTooltip)
+
+	if not vOuterLeft then
+		return pTooltip, true
+	end
+
+	for _, vShoppingTooltip in ipairs(pShoppingTooltips or {}) do
+		if vShoppingTooltip:IsVisible() then
+			local vLeft, vRight = Edges(vShoppingTooltip)
+			if vLeft then
+				if vLeft < vOuterLeft then
+					vLeftMost, vOuterLeft = vShoppingTooltip, vLeft
+				end
+				if vRight > vOuterRight then
+					vRightMost, vOuterRight = vShoppingTooltip, vRight
+				end
+			end
+		end
+	end
+
+	if GetScreenWidth() - vOuterRight >= vOuterLeft then
+		return vRightMost, true
+	else
+		return vLeftMost, false
 	end
 end
 
@@ -8640,9 +8806,79 @@ function Outfitter._ExtendedCompareTooltip:AddShoppingLink(pTitle, pItemName, pL
 		Outfitter:AddOutfitsUsingItemToTooltip(vTooltip, vItemInfo)
 	end
 
+	-- The game shows "+/-" stat changes only against the gear you're wearing:
+	-- add them for the outfit's item too (an option, off by default)
+	if Outfitter.Settings.Options.ShowOutfitStatChanges then
+		self:AddStatChanges(vTooltip, self.HoveredLink, pLink)
+	end
+
 	vTooltip:Show()
 
 	self.AnchorToTooltip = vTooltip
+end
+
+-- Adds what changes if pNewLink (the item under the mouse) replaces pOldLink (an
+-- outfit's item), the way the game does on the tooltip of the item you're wearing
+function Outfitter._ExtendedCompareTooltip:AddStatChanges(pTooltip, pNewLink, pOldLink)
+	local vChanges = Outfitter:GetStatChanges(pNewLink, pOldLink)
+	if not vChanges then
+		return
+	end
+
+	local vHeader = ITEM_DELTA_DESCRIPTION
+	if type(vHeader) ~= "string" or vHeader == "" then
+		vHeader = "If you replace this item, the following stat changes will occur:"
+	end
+
+	pTooltip:AddLine(" ")
+	pTooltip:AddLine(vHeader, NORMAL_FONT_COLOR.r, NORMAL_FONT_COLOR.g, NORMAL_FONT_COLOR.b, true)
+
+	for _, vChange in ipairs(vChanges) do
+		local vColor = vChange.Amount > 0 and GREEN_FONT_COLOR or RED_FONT_COLOR
+		pTooltip:AddLine(vChange.Text, vColor.r, vColor.g, vColor.b)
+	end
+end
+
+-- Returns a sorted list of { Text = "+5 Intellect", Amount = 5 } for the stats that change
+-- when pNewLink replaces pOldLink, gains first, or nil if nothing changes or the game won't say
+function Outfitter:GetStatChanges(pNewLink, pOldLink)
+	if type(pNewLink) ~= "string" or type(pOldLink) ~= "string"
+	or not C_Item or not C_Item.GetItemStatDelta then
+		return nil
+	end
+
+	local vSucceeded, vDelta = pcall(C_Item.GetItemStatDelta, pNewLink, pOldLink)
+	if not vSucceeded or type(vDelta) ~= "table"
+	or (canaccessvalue and not canaccessvalue(vDelta)) then
+		return nil
+	end
+
+	local vChanges = {}
+
+	for vStat, vAmount in pairs(vDelta) do
+		if type(vStat) == "string" and type(vAmount) == "number"
+		and (not canaccessvalue or canaccessvalue(vAmount))
+		and vAmount ~= 0 then
+			local vName = _G[vStat]
+			if type(vName) == "string" and vName ~= "" then
+				local vFormat = vAmount == math.floor(vAmount) and "%+d %s" or "%+.1f %s"
+				table.insert(vChanges, {Text = string.format(vFormat, vAmount, vName), Amount = vAmount, Name = vName})
+			end
+		end
+	end
+
+	if #vChanges == 0 then
+		return nil
+	end
+
+	table.sort(vChanges, function (pChange1, pChange2)
+		if (pChange1.Amount > 0) ~= (pChange2.Amount > 0) then
+			return pChange1.Amount > 0
+		end
+		return pChange1.Name < pChange2.Name
+	end)
+
+	return vChanges
 end
 
 function Outfitter._ExtendedCompareTooltip:ShiftTooltipDown(tooltip)

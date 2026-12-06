@@ -167,7 +167,7 @@ function Outfitter._SimpleStat:GetUncachedItemScore(pItem)
 	end
 
 	-- Leave if the item is too high-level
-	if vStats.minLevel > UnitLevel("player") then
+	if (vStats.minLevel or 0) > UnitLevel("player") then
 		return
 	end
 
@@ -183,6 +183,10 @@ function Outfitter._SimpleStat:GetUncachedItemScore(pItem)
 		     + (vStats.values.VER or 0)
 		     + (vStats.values.SPI or 0)
 
+
+	-- Item level: Forever's tooltips don't show it, the game's item info has it
+	elseif self.ID == "ITEM_LEVEL" then
+		return tonumber(vStats.values.ITEM_LEVEL) or vStats.itemLevel
 
 	-- Static stat values
 	else
@@ -340,6 +344,11 @@ do -- editor collapse hack
 		for _, category in ipairs(Outfitter.SimpleStatCategories) do
 			for _, stat in ipairs(category.Stats) do
 				if stat.ID ~= nil and stat.ID == ITEM_MOD_SPELL_POWER_SHORT then
+					stat.ExpansionMin = LE_EXPANSION_CLASSIC or 0
+				end
+				-- Attack power ("Equip: +6 Attack Power."), under Melee only
+				if category.CategoryID == "Melee" and stat.ID ~= nil
+				and (stat.ID == ITEM_MOD_ATTACK_POWER_SHORT or stat.ID == ITEM_MOD_RANGED_ATTACK_POWER_SHORT) then
 					stat.ExpansionMin = LE_EXPANSION_CLASSIC or 0
 				end
 			end
