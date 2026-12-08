@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.13.0
+
+- **New:** a Druid: Aquatic Form outfit, worn while you're in Aquatic Form (like the other form outfits, with the same options in its automation settings). Thanks MiaAliceSuh (issue #21).
+
 ## 1.12.4
 
 - **Fixed:** the Shaman: Ghost Wolf outfit didn't go on for Enhancement shamans with Improved Ghost Wolf. Outfitter now spots Ghost Wolf by its name and icon too, and one buff it can't read no longer stops it from seeing the buffs after it. Thanks nick1192 (issue #19).

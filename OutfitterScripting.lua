@@ -127,6 +127,7 @@ Outfitter.ScriptModules.DruidShapeshift.Settings =
 	{id = "Bear", type = "boolean", label = "Bear form"},
 	{id = "Cat", type = "boolean", label = "Cat form"},
 	{id = "Travel", type = "boolean", label = "Travel form"},
+	{id = "Aquatic", type = "boolean", label = "Aquatic form"},
 	{id = "Moonkin", type = "boolean", label = "Moonkin form"},
 	{id = "Tree", type = "boolean", label = "Tree form"},
 	{id = "Flight", type = "boolean", label = "Swift Flight form"},
@@ -138,6 +139,7 @@ Outfitter.ScriptModules.DruidShapeshift.Events =
 	Bear = "BEAR_FORM",
 	Cat = "CAT_FORM",
 	Travel = "TRAVEL_FORM",
+	Aquatic = "AQUATIC_FORM",
 	Moonkin = "MOONKIN_FORM",
 	Tree = "TREE_FORM",
 	Flight = "SWIFT_FLIGHT_FORM" --DAC
@@ -1202,6 +1204,12 @@ end
 		ID = "Travel",
 		Class = "DRUID",
 		Script = Outfitter:GenerateDruidShapeshiftScript("TRAVEL_FORM", "This outfit will be worn whenever you're in Travel Form"),
+	},
+	{ -- Druid Aquatic (issue #21)
+		Name = Outfitter.cDruidAquaticForm,
+		ID = "Aquatic",
+		Class = "DRUID",
+		Script = Outfitter:GenerateDruidShapeshiftScript("AQUATIC_FORM", "This outfit will be worn whenever you're in Aquatic Form"),
 	},
 --[[-- Only available in BCC/Wrath. Added in later if needed.
 	{

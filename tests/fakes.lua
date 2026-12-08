@@ -287,7 +287,7 @@ function F.GetCombatRatingBonus() return 0 end
 -- Stances
 local FORMS = {
 	WARRIOR = { { 132349, 2457 }, { 132341, 71 }, { 132275, 2458 } },
-	DRUID = { { 132276, 5487 }, { 132115, 768 }, { 132144, 783 } },
+	DRUID = { { 132276, 5487 }, { 132115, 768 }, { 132144, 783 }, { 132112, 1066 } },
 }
 function F.GetNumShapeshiftForms() return #(FORMS[W.player.class] or {}) end
 function F.GetShapeshiftForm() return W.player.form end
