@@ -892,11 +892,9 @@ function Outfitter:UpdateEquippedItems()
 
 	-- When in combat delay the outfit change until combat ends
 	-- TODO: A weapons only outfit should be able to be swapped - at least in Vanilla/Wrath
+	-- Forever: weapons wait too. EquipCursorItem is protected in combat, like
+	-- PickupInventoryItem, so the game blocks the addon's call (ADDON_ACTION_BLOCKED)
 	if self.InCombat or self.MaybeInCombat then
-		-- Forever: weapons can change in combat; they go on now, the rest when it ends
-		if self.IsForever and self.InCombat then
-			self:EquipWeaponsNow(vCompiledOutfit, vInventoryCache)
-		end
 		self.EquippedNeedsUpdate = true
 		self.MaybeInCombat = false
 		self:ScheduleEquipmentUpdate()

@@ -3444,17 +3444,14 @@ function Outfitter:WearOutfitNow(pOutfit, pLayerID, pCallerIsScript)
 	self:EndEquipmentUpdate(nil, true)
 end
 
--- Forever: the slots whose items can change in combat
-Outfitter.cCombatWeaponSlots = { MainHandSlot = true, SecondaryHandSlot = true, RangedSlot = true }
-
--- Forever: outfits put on in combat whose armor waits for it to end. The outfit
--- bar, the outfit list and the broker's tooltip show them (a pocket watch) until
--- it does; nothing is said in chat
+-- Forever: outfits put on in combat, whose gear (weapons too) waits for it to end.
+-- The outfit bar, the outfit list and the broker's tooltip show them (a pocket
+-- watch) until it does; nothing is said in chat
 Outfitter.CombatWaitOutfits = {}
 function Outfitter:NoteCombatWaitOutfit(pOutfit)
 	if not pOutfit or not (self.InCombat or InCombatLockdown()) then return end
-	for vSlotName, vItem in pairs(pOutfit:GetItems() or {}) do
-		if not self.cCombatWeaponSlots[vSlotName] and vItem and vItem.Code and vItem.Code ~= 0 then
+	for _, vItem in pairs(pOutfit:GetItems() or {}) do
+		if vItem and vItem.Code and vItem.Code ~= 0 then
 			self.CombatWaitOutfits[pOutfit] = true
 			self.DisplayIsDirty = true
 			return
@@ -3570,65 +3567,6 @@ do
 	local vSaver = CreateFrame("Frame")
 	vSaver:RegisterEvent("PLAYER_LOGOUT")
 	vSaver:SetScript("OnEvent", function () Outfitter:SaveCharacterOutfits() end)
-end
-
--- In combat only weapons can change: the outfit's weapons go on now, and the
--- rest when combat ends (UpdateEquippedItems tries again then).
--- PickupInventoryItem is protected in combat (1.8.1 called it to empty a slot
--- first, which was blocked, so nothing changed), so only weapons in the bags
--- are put on: pick one up from its bag slot and equip it, and the one it
--- replaces drops into that bag slot. Emptying a slot or moving a weapon from
--- one hand to the other waits for combat to end like armor. A two-hander puts
--- the off-hand away itself (the game does that).
-Outfitter.cCombatWeaponOrder = { "MainHandSlot", "SecondaryHandSlot", "RangedSlot" }
-
-function Outfitter:ItemCodeOfLink(pLink)
-	return pLink and tonumber(pLink:match("|Hitem:(%d+)")) or nil
-end
-
-function Outfitter:EquipWeaponsNow(pCompiledOutfit, pInventoryCache)
-	local vWeapons = self:NewEmptyOutfit()
-	local vAny
-	for vSlotName in pairs(self.cCombatWeaponSlots) do
-		local vItem = pCompiledOutfit:GetItem(vSlotName)
-		if vItem then
-			vWeapons:SetItem(vSlotName, vItem)
-			vAny = true
-		end
-	end
-	if not vAny then return end
-	local vChanges = self:New(self._EquipmentChanges)
-	vChanges:addChangesToEquipOutfit(vWeapons, pInventoryCache)
-	local vBySlot = {}
-	for _, vChange in ipairs(vChanges) do
-		local vLocation = vChange.ItemLocation
-		if vChange.SlotName and vChange.SlotID and vLocation and vLocation.BagIndex and vLocation.BagSlotIndex then
-			vBySlot[vChange.SlotName] = vChange
-		end
-	end
-	for _, vSlotName in ipairs(self.cCombatWeaponOrder) do
-		local vChange = vBySlot[vSlotName]
-		local vItem = pCompiledOutfit:GetItem(vSlotName)
-		-- The bags as they are now, not as the cache last saw them: the cache can lag
-		-- behind a swap, and picking up the old bag slot then took out the weapon that
-		-- had just dropped there and put it back on
-		if vChange and vItem
-		and self:ItemCodeOfLink(C_Container.GetContainerItemLink(vChange.ItemLocation.BagIndex, vChange.ItemLocation.BagSlotIndex)) == vItem.Code
-		and self:ItemCodeOfLink(GetInventoryItemLink("player", vChange.SlotID)) ~= vItem.Code then
-			ClearCursor()
-			C_Container.PickupContainerItem(vChange.ItemLocation.BagIndex, vChange.ItemLocation.BagSlotIndex)
-			EquipCursorItem(vChange.SlotID)
-			ClearCursor()
-			-- Expected, so the inventory change isn't taken for gear you put on yourself
-			-- (that wrote the weapons into the selected outfit, or a temporary one on top)
-			if self.ExpectedOutfit then
-				self.ExpectedOutfit:SetItem(vSlotName, vItem)
-				if vSlotName == "MainHandSlot" and self:ItemUsesBothWeaponSlots(vItem) then
-					self.ExpectedOutfit:SetItem("SecondaryHandSlot", self:NewEmptyItemInfo())
-				end
-			end
-		end
-	end
 end
 
 function Outfitter:WearOutfit(pOutfit, pLayerID, pCallerIsScript)

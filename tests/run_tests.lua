@@ -352,10 +352,11 @@ end
 local notesBefore = CombatNotes()
 local printedBefore = #W.printed
 O:WearOutfit(fishing)
-W.Tick(1)
+W.Tick(3)
 Check(W.equipped[1] == 1001, "armor isn't changed in combat")
-Check(W.equipped[16] == 1011, "but weapons are: the fishing pole is in hand at once (main hand has " .. tostring(W.equipped[16]) .. ")")
-Check(W.equipped[17] == nil, "and the game put the shield away for the two-hander")
+-- the game blocks an addon's EquipCursorItem in combat (the fake records that as an error)
+Check(W.equipped[16] == 1008 and W.equipped[17] == 1009, "nor are weapons: sword and shield stay in hand (hands have "
+	.. tostring(W.equipped[16]) .. ", " .. tostring(W.equipped[17]) .. ")")
 Check(#W.printed == printedBefore, "nothing is said in chat (" .. tostring(W.printed[#W.printed]) .. ")")
 Check(O:OutfitWaitsForCombat(fishing), "the outfit waits for combat to end")
 Check(BrokerTooltipHas(string.format(O.cCombatWait, fishing:GetName())), "the broker's tooltip says the outfit's gear changes when combat ends")
@@ -366,28 +367,30 @@ W.combat = false
 W.Fire("PLAYER_REGEN_ENABLED")
 W.Tick(3)
 Check(W.equipped[1] == 1002, "the outfit goes on after combat (head has " .. tostring(W.equipped[1]) .. ")")
+Check(W.equipped[16] == 1011 and W.equipped[17] == nil, "the fishing pole with it, the shield put away (hands have "
+	.. tostring(W.equipped[16]) .. ", " .. tostring(W.equipped[17]) .. ")")
 Check(ListWatch(fishing) == false, "and the pocket watch goes")
 Check(not BrokerTooltipHas(string.format(O.cCombatWait, fishing:GetName())), "and so does the tooltip line")
 Check(CombatNotes() == notesBefore, "never a chat line")
--- Back from a two-hander to sword and shield in combat: both come out of the bags
--- (the game won't let an addon pick up what you're wearing in combat)
+-- Back from a two-hander to sword and shield in combat: they wait with the helm
 do
 	W.combat = true
 	W.Fire("PLAYER_REGEN_DISABLED")
 	O:WearOutfit(battle)
-	W.Tick(1)
-	Check(W.equipped[16] == 1008 and W.equipped[17] == 1009,
-		"sword and shield go on in combat (hands have " .. tostring(W.equipped[16]) .. ", " .. tostring(W.equipped[17]) .. ")")
+	W.Tick(3)
+	Check(W.equipped[16] == 1011, "the fishing pole stays in hand in combat (main hand has " .. tostring(W.equipped[16]) .. ")")
 	Check(W.equipped[1] == 1002, "the hat stays on until combat ends")
+	Check(O:OutfitWaitsForCombat(battle), "the outfit waits for combat to end")
 	W.combat = false
 	W.Fire("PLAYER_REGEN_ENABLED")
 	W.Tick(3)
 	Check(W.equipped[1] == 1001, "then the helm goes on")
+	Check(W.equipped[16] == 1008 and W.equipped[17] == 1009,
+		"and sword and shield (hands have " .. tostring(W.equipped[16]) .. ", " .. tostring(W.equipped[17]) .. ")")
 end
 -- Swapping between two complete outfits in combat, with Outfitter open (so the one put
--- on is selected): the weapons going on are expected, not gear you changed yourself, so
--- nothing is written into either outfit, no temporary outfit goes on top, and an old
--- outfit with no ammo slot stays complete
+-- on is selected): nothing is written into either outfit, no temporary outfit goes on
+-- top, and an old outfit with no ammo slot stays complete
 do
 	local staff = O:GetInventoryOutfit("Staff")
 	staff:SetItem("MainHandSlot", O:GetItemInfoFromLink(W.ItemLink(1011)))
@@ -413,14 +416,12 @@ do
 	W.Fire("PLAYER_REGEN_DISABLED")
 	O:WearOutfit(staff)
 	W.Tick(3)
-	Check(W.equipped[16] == 1011, "the staff goes on in combat (main hand has " .. tostring(W.equipped[16]) .. ")")
+	Check(W.equipped[16] == 1008, "the staff waits for combat to end (main hand has " .. tostring(W.equipped[16]) .. ")")
 	O:WearOutfit(battle)
 	W.Tick(3)
-	Check(W.equipped[16] == 1008 and W.equipped[17] == 1009, "and sword and shield again (hands have "
-		.. tostring(W.equipped[16]) .. ", " .. tostring(W.equipped[17]) .. ")")
 	O:WearOutfit(staff)
 	W.Tick(3)
-	Check(W.equipped[16] == 1011, "and the staff again")
+	Check(O:OutfitWaitsForCombat(staff), "so does the staff outfit, picked again")
 	Check(O.OutfitStack:GetTemporaryOutfit() == nil, "no temporary outfit goes on top of it")
 	Check(#W.printed == printed, "nothing is said in chat (" .. tostring(W.printed[#W.printed]) .. ")")
 	Check(Codes(staff) == staffBefore and Codes(battle) == battleBefore, "neither outfit is changed")
@@ -436,16 +437,17 @@ do
 	battle.Items.AmmoSlot = battleAmmo
 	W.Tick(1)
 end
--- An outfit of only weapons doesn't wait, so nothing is said
+-- An outfit of only weapons waits too, and nothing is said
 do
-	local blade = MakeOutfit("Blade", { MainHandSlot = 1008 })
+	local blade = MakeOutfit("Blade", { MainHandSlot = 1011 })
 	W.combat = true
 	W.Fire("PLAYER_REGEN_DISABLED")
 	local notes = CombatNotes()
 	O:WearOutfit(blade)
-	W.Tick(1)
-	Check(W.equipped[16] == 1008, "a weapons-only outfit goes on in combat (main hand has " .. tostring(W.equipped[16]) .. ")")
-	Check(CombatNotes() == notes, "with no chat line")
+	W.Tick(3)
+	Check(W.equipped[16] == 1008, "a weapons-only outfit waits for combat to end (main hand has " .. tostring(W.equipped[16]) .. ")")
+	Check(O:OutfitWaitsForCombat(blade), "with the pocket watch")
+	Check(CombatNotes() == notes, "and no chat line")
 	O:RemoveOutfit(blade)
 	W.Tick(1)
 	W.combat = false

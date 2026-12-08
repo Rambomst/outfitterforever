@@ -619,8 +619,9 @@ function W.GamepadBack()
 	if frame and frame.SmartNavigationCloseHandler then return frame.SmartNavigationCloseHandler(frame) end
 end
 
--- Protected in combat on Forever: an addon calling it gets ADDON_ACTION_BLOCKED
--- and nothing happens (a player saw this in 1.8.1)
+-- Protected in combat on Forever: an addon calling one gets ADDON_ACTION_BLOCKED
+-- and nothing happens (PickupInventoryItem seen by a player in 1.8.1,
+-- EquipCursorItem in the taint log on 1.12.4, client 1.60.1.71309)
 function F.PickupInventoryItem(slot)
 	if W.combat then
 		table.insert(W.errors, "ADDON_ACTION_BLOCKED: tried to call the protected function 'PickupInventoryItem()'")
@@ -628,7 +629,13 @@ function F.PickupInventoryItem(slot)
 	end
 	Pickup({ slot = slot })
 end
-function F.EquipCursorItem(slot) if W.cursor then Drop({ slot = slot }) end end
+function F.EquipCursorItem(slot)
+	if W.combat then
+		table.insert(W.errors, "ADDON_ACTION_BLOCKED: tried to call the protected function 'EquipCursorItem()'")
+		return
+	end
+	if W.cursor then Drop({ slot = slot }) end
+end
 function F.ClearCursor() W.cursor = nil end
 function F.ResetCursor() end
 function F.CursorHasItem() return W.cursor ~= nil end
