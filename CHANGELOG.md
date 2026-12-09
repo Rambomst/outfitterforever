@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.13.1
+
+- **Fixed:** druids who already used Outfitter didn't get the new Druid: Aquatic Form outfit on their list (only new characters did). It now shows up once after updating; if you delete it, it stays gone. Thanks MiaAliceSuh (issue #22).
+
 ## 1.13.0
 
 - **New:** a Druid: Aquatic Form outfit, worn while you're in Aquatic Form (like the other form outfits, with the same options in its automation settings). Thanks MiaAliceSuh (issue #21).

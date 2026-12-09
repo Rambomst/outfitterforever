@@ -6196,6 +6196,50 @@ function Outfitter:InitializeTalentTreeOutfits() --miv
 	end
 end
 
+-- Class outfits added after the first version; the others were made when a
+-- character first ran Outfitter (issue #22: Aquatic Form)
+Outfitter.cNewClassOutfits = {Aquatic = true}
+
+-- Makes each new class outfit once per character, so one the player deletes
+-- stays deleted. Settings.ClassOutfitsAdded remembers which were made
+function Outfitter:AddNewClassOutfits()
+	local vOutfits = self.cClassSpecialOutfits[self.PlayerClass]
+	if not vOutfits then
+		return
+	end
+
+	local vAdded = self.Settings.ClassOutfitsAdded
+	if not vAdded then
+		vAdded = {}
+		self.Settings.ClassOutfitsAdded = vAdded
+		for _, vOutfitInfo in ipairs(vOutfits) do
+			if not self.cNewClassOutfits[vOutfitInfo.ScriptID] then
+				vAdded[vOutfitInfo.ScriptID] = true
+			end
+		end
+	end
+
+	for _, vOutfitInfo in ipairs(vOutfits) do
+		if not vAdded[vOutfitInfo.ScriptID] then
+			vAdded[vOutfitInfo.ScriptID] = true
+			if not self:HasOutfitWithScriptID(vOutfitInfo.ScriptID) then
+				self:CreateEmptySpecialOccasionOutfit(vOutfitInfo.ScriptID, vOutfitInfo.Name)
+			end
+		end
+	end
+end
+
+function Outfitter:HasOutfitWithScriptID(pScriptID)
+	for _, vOutfits in pairs(self.Settings.Outfits) do
+		for _, vOutfit in ipairs(vOutfits) do
+			if vOutfit.ScriptID == pScriptID then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 function Outfitter:InitializeClassOutfits()
 	local vOutfits = self.cClassSpecialOutfits[Outfitter.PlayerClass]
 
@@ -7395,6 +7439,10 @@ function Outfitter:CheckDatabase()
 		end
 		self.Settings.Version = 22
 	end
+
+	-- Class outfits added in a later version (Aquatic Form, 1.13.0) go on the
+	-- outfit list of characters made before it
+	self:AddNewClassOutfits()
 
 	-- Repair missing settings
 
