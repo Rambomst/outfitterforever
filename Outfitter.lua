@@ -3569,6 +3569,10 @@ do
 	vSaver:SetScript("OnEvent", function () Outfitter:SaveCharacterOutfits() end)
 end
 
+function Outfitter:ItemCodeOfLink(pLink)
+	return pLink and tonumber(pLink:match("|Hitem:(%d+)")) or nil
+end
+
 function Outfitter:WearOutfit(pOutfit, pLayerID, pCallerIsScript)
 	self:NoteCombatWaitOutfit(pOutfit) -- Forever
 	self:BeginEquipmentUpdate()
