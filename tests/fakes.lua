@@ -121,7 +121,7 @@ F.C_AddOns = {
 			if key == field then return value end
 		end
 	end,
-	IsAddOnLoaded = function(addon) return addon == W.addonName end,
+	IsAddOnLoaded = function(addon) return addon == W.addonName or (W.otherAddons or {})[addon] == true end,
 	GetAddOnInfo = function(addon) return addon, addon, "", true, "INSECURE", false end,
 	GetNumAddOns = function() return 1 end,
 	LoadAddOn = function() return false, "MISSING" end,

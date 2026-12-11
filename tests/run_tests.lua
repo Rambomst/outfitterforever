@@ -2003,6 +2003,63 @@ do
 	Check(Check1(1016, nil, "Resto") == false and original == before + 1,
 		"an item not in it: ArkInventory's own check (ItemRack, Equipment Manager) gets a say")
 	Check(Check1(1002, 3, "Resto") == false, "another character's bags aren't matched")
+
+	-- Issue #23: during a swap ArkInventory can ask about a bag slot that
+	-- already holds another item; the slot only counts while it holds that item
+	local free = W.FreeBagSlot()
+	W.bags[free.bag] = W.bags[free.bag] or {}
+	env.ArkInventory.Util = { getBlizzardBagIdFromWindowId = function(loc, bag) return bag end }
+	local function CheckSlot(id, ...)
+		ark.Object.h, ark.Object.loc_id, ark.Object.bag_id, ark.Object.slot_id = W.ItemLink(id), 1, free.bag, free.bagSlot
+		local result = outfit(...)
+		ark.Object.bag_id, ark.Object.slot_id = nil, nil
+		return result
+	end
+	W.bags[free.bag][free.bagSlot] = { id = 1016, count = 1 }
+	Check(CheckSlot(1002, "Resto") == true, "the hat is matched even when its old bag slot now holds something else")
+	W.bags[free.bag][free.bagSlot] = { id = 1002, count = 1 }
+	Check(CheckSlot(1016, "Resto") == false, "an item isn't matched by what its old bag slot now holds")
+	Check(CheckSlot(1002, "Resto") == true, "an item still in its slot is matched")
+	W.bags[free.bag][free.bagSlot] = nil
+	env.ArkInventory.Util = nil
+
+	-- Issue #23: after an outfit goes on or comes off, the bags are redrawn
+	-- once the swap is done, bags only, and never in combat
+	local draws = {}
+	env.ArkInventory.Const = { Location = { Bag = 1, Bank = 3 }, Window = { Draw = { Recalculate = 2 } } }
+	env.ArkInventory.Frame_Main_Generate = function(loc, draw) draws[#draws + 1] = { loc = loc, draw = draw } end
+	W.Tick(1)
+	draws = {}
+	O:WearOutfit(resto)
+	Check(#draws == 0, "nothing is redrawn while the outfit goes on")
+	W.Tick(10)
+	Check(#draws == 1 and draws[1].loc == 1 and draws[1].draw == 2,
+		"once it's on, ArkInventory redraws the bags only, as its Refresh does (" .. #draws .. " redraws)")
+	draws = {}
+	O:RemoveOutfit(resto)
+	W.Tick(10)
+	Check(#draws == 1 and draws[1].loc == 1, "taking it off redraws the bags too")
+	draws = {}
+	O.ArkInventory:OutfitWornOrRemoved()
+	W.Tick(5)
+	Check(#draws == 0, "a swap that never says it's done waits")
+	W.Tick(2)
+	Check(#draws == 1, "and redraws after 6 seconds anyway")
+	draws = {}
+	W.combat = true
+	O.ArkInventory:OutfitWornOrRemoved()
+	O.ArkInventory:SwapComplete()
+	W.Tick(2)
+	Check(#draws == 0, "not in combat")
+	W.combat = false
+	W.Fire("PLAYER_REGEN_ENABLED")
+	Check(#draws == 1, "but as soon as combat ends")
+	W.Fire("PLAYER_REGEN_ENABLED")
+	Check(#draws == 1, "once")
+	env.ArkInventory.Frame_Main_Generate = function() error("boom") end
+	O.ArkInventory:RedrawBags()
+	env.ArkInventory.Frame_Main_Generate, env.ArkInventory.Const = nil, nil
+
 	O:DeleteOutfit(resto)
 	Check(Check1(1002, nil, "Resto") == false, "a deleted outfit matches nothing")
 	local real = O.GetOutfitsUsingItem
@@ -2015,6 +2072,31 @@ do
 	ark.Object.h = nil
 	rawset(env, "ArkInventoryRules", nil)
 	rawset(env, "ArkInventory", nil)
+end
+NoErrors()
+
+----------------------------------------
+Step("Chonky Character Sheet: the window and slot checkboxes aren't covered (issue #23)")
+do
+	local bg = env.CreateFrame("Frame", "CharacterFrameBg", env.CharacterFrame)
+	O:AnchorOutfitterFrame()
+	Check(AnchoredTo(env.OutfitterFrame, env.CharacterFrameModeTab1), "without Chonky: right of the character tabs")
+	W.otherAddons = { ChonkyCharacterSheet = true }
+	env.OutfitterFrame:Hide()
+	env.OutfitterFrame:Show()
+	Check(AnchoredTo(env.OutfitterFrame, bg), "with Chonky: right of its wider character sheet, on every show")
+	bg:Hide()
+	O:AnchorOutfitterFrame()
+	Check(AnchoredTo(env.OutfitterFrame, env.CharacterFrameModeTab1), "back by the tabs when its background isn't showing")
+	local outfit = MakeOutfit("Chonky", { HeadSlot = 1002 })
+	O:UpdateSlotEnables(outfit, O:GetInventoryCache())
+	Check(env.OutfitterEnableHeadSlot:GetFrameStrata() == "DIALOG" and env.OutfitterEnableAll:GetFrameStrata() == "DIALOG"
+		and env.OutfitterEnableNone:GetFrameStrata() == "DIALOG", "slot checkboxes and All / None sit above Chonky's slot rows")
+	W.otherAddons = nil
+	O:DeleteOutfit(outfit)
+	O:AnchorOutfitterFrame()
+	env.OutfitterFrame:Hide()
+	rawset(env, "CharacterFrameBg", nil)
 end
 NoErrors()
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.13.2
+
+- **Fixed:** with ArkInventory's `outfit("Name")` rules, items could show up on the wrong outfit's bar after switching outfits until you pressed ArkInventory's Refresh. The bags now sort themselves again once the swap is done (after combat if you're fighting).
+- **Fixed:** with Chonky Character Sheet, the Outfitter window opened on top of the wider character sheet, and the slot checkboxes were hidden behind its slot rows. The window now opens beside it and the checkboxes show.
+- Thanks jsabin69 for finding these and sending the fixes (issue #23).
+
 ## 1.13.1
 
 - **Fixed:** druids who already used Outfitter didn't get the new Druid: Aquatic Form outfit on their list (only new characters did). It now shows up once after updating; if you delete it, it stays gone. Thanks MiaAliceSuh (issue #22).

@@ -1015,6 +1015,28 @@ end
 for vIndex, vSlotName in ipairs(Outfitter.cSlotNames) do
 	Outfitter.cSlotOrder[vSlotName] = vIndex
 end
+-- Forever: whether Chonky Character Sheet (which widens the character window)
+-- is loaded
+function Outfitter:ChonkyLoaded()
+	return C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("ChonkyCharacterSheet") and true or false
+end
+
+-- Forever: open the Outfitter window to the right of the character window's
+-- tabs, or of Chonky Character Sheet's wider window (it covered Outfitter's)
+function Outfitter:AnchorOutfitterFrame()
+	local vChonkyBg = self:ChonkyLoaded() and _G["CharacterFrameBg"]
+	if vChonkyBg and vChonkyBg:IsVisible() then
+		OutfitterFrame:ClearAllPoints()
+		OutfitterFrame:SetPoint("TOPLEFT", vChonkyBg, "TOPRIGHT", 2, 0)
+		return
+	end
+	local vModeTab = _G["CharacterFrameModeTab1"]
+	if vModeTab then
+		OutfitterFrame:ClearAllPoints()
+		OutfitterFrame:SetPoint("TOPLEFT", vModeTab, "TOPRIGHT", 2, 0)
+	end
+end
+
 function Outfitter:OutfitterButtonAdjust()
 	-- Forever's character window has a collapsible stats pane and a column of
 	-- tabs down its right edge. Put the button beside the pane's collapse arrow
@@ -1025,10 +1047,10 @@ function Outfitter:OutfitterButtonAdjust()
 			OutfitterButton:ClearAllPoints()
 			OutfitterButton:SetPoint("RIGHT", vToggleButton, "LEFT", 2, 0)
 		end
-		local vModeTab = _G["CharacterFrameModeTab1"]
-		if vModeTab then
-			OutfitterFrame:ClearAllPoints()
-			OutfitterFrame:SetPoint("TOPLEFT", vModeTab, "TOPRIGHT", 2, 0)
+		self:AnchorOutfitterFrame()
+		if not self.AnchorHooked then
+			self.AnchorHooked = true
+			OutfitterFrame:HookScript("OnShow", function () Outfitter:AnchorOutfitterFrame() end)
 		end
 		self:CreateSidebarTab()
 		self:UpdateSidebarTab()
@@ -3389,6 +3411,23 @@ function Outfitter:UpdateSlotEnables(pOutfit, pInventoryCache)
 			vCheckbox:GetCheckedTexture():Show() -- Grabbed from retail (not sure if it's needed)
 			vCheckbox:SetChecked(true)
 		end
+	end
+
+	-- Forever: Chonky Character Sheet draws its slot rows at HIGH strata, over
+	-- the slot checkboxes. Lift them (and All / None) above it.
+	if self:ChonkyLoaded() then
+		for _, vInventorySlot in ipairs(self.cSlotNames) do
+			self:RaiseAboveChonky(_G["OutfitterEnable"..vInventorySlot])
+		end
+		self:RaiseAboveChonky(_G["OutfitterEnableAll"])
+		self:RaiseAboveChonky(_G["OutfitterEnableNone"])
+	end
+end
+
+function Outfitter:RaiseAboveChonky(pFrame)
+	if pFrame then
+		pFrame:SetFrameStrata("DIALOG")
+		pFrame:SetFrameLevel(50)
 	end
 end
 
