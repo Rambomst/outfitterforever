@@ -892,7 +892,7 @@ function Outfitter:UpdateEquippedItems()
 
 	-- When in combat delay the outfit change until combat ends
 	-- TODO: A weapons only outfit should be able to be swapped - at least in Vanilla/Wrath
-	if self.InCombat or self.MaybeInCombat then
+	if self.InCombat or self.MaybeInCombat or InCombatLockdown() then
 		-- Forever: weapons can change in combat; they go on now, the rest when it ends
 		if self.IsForever and self.InCombat then
 			self:EquipWeaponsNow(vCompiledOutfit, vInventoryCache)
@@ -901,6 +901,11 @@ function Outfitter:UpdateEquippedItems()
 		self.MaybeInCombat = false
 		self:ScheduleEquipmentUpdate()
 		return
+	end
+
+	if self.PostCombatEquipmentSlots then
+		self.SchedulerLib:UnscheduleTask(self.VerifyPostCombatEquipment, self)
+		self.PostCombatEquipmentSlots = nil
 	end
 
 	-- Equip it
@@ -924,6 +929,18 @@ function Outfitter:UpdateEquippedItems()
 		end
 	end
 
+	-- Only verify attempted slots. The client can discard a swap without an error.
+	if self.PostCombatEquipmentRetries and self.PostCombatEquipmentRetries < 2 and #vEquipmentChangeList > 0 then
+		local vSlots = {}
+		for _, vChange in ipairs(vEquipmentChangeList) do
+			vSlots[vChange.SlotName] = vCompiledOutfit:GetItem(vChange.SlotName)
+		end
+		self.PostCombatEquipmentSlots = vSlots
+		self.SchedulerLib:RescheduleTask(0.5, self.VerifyPostCombatEquipment, self)
+	else
+		self.PostCombatEquipmentRetries = nil
+	end
+
 	-- Update the outfit we're expecting to see on the player
 
 	local vItems = vCompiledOutfit:GetItems()
@@ -939,6 +956,30 @@ function Outfitter:UpdateEquippedItems()
 	self.MaybeInCombat = false
 
 	self:ScheduleEquipmentUpdate()
+end
+
+function Outfitter:VerifyPostCombatEquipment()
+	local vSlots = self.PostCombatEquipmentSlots
+	self.PostCombatEquipmentSlots = nil
+	if not vSlots or self.EquippedNeedsUpdate then return end
+
+	if self.Suspended or self.InCombat or InCombatLockdown() then
+		self.EquippedNeedsUpdate = true
+		if not self.Suspended then self:ScheduleEquipmentUpdate() end
+		return
+	end
+
+	self:FlushInventoryCache()
+	local vInventoryCache = self:GetInventoryCache()
+	for vSlot, vItem in pairs(vSlots) do
+		if not vInventoryCache:InventorySlotContainsItem(vSlot, vItem) then
+			self.PostCombatEquipmentRetries = self.PostCombatEquipmentRetries + 1
+			self.EquippedNeedsUpdate = true
+			self:ScheduleEquipmentUpdate()
+			return
+		end
+	end
+	self.PostCombatEquipmentRetries = nil
 end
 
 function Outfitter:DebugOutfitTable(pOutfit, pPrefix)

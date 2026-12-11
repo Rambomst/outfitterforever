@@ -384,6 +384,47 @@ do
 	W.Tick(3)
 	Check(W.equipped[1] == 1001, "then the helm goes on")
 end
+-- A refused post-combat swap must be retried even when other slots changed.
+do
+	Step("retry a refused equip after dismounting in combat")
+	W.itemDB[2000] = { "Mounted Charm", "INVTYPE_TRINKET", "Armor", "Miscellaneous", 4, 0, 3, 55 }
+	local bagSlot = W.FreeBagSlot()
+	W.bags[bagSlot.bag][bagSlot.bagSlot] = { id = 2000, count = 1 }
+	W.Fire("BAG_UPDATE", bagSlot.bag)
+	W.Tick(0.2)
+
+	local riding = MakeOutfit("Combat Riding retry", { Trinket0Slot = 2000, FeetSlot = 1006 })
+	O:SetScriptID(riding, "Riding")
+	W.mounted = true
+	W.Tick(3)
+	Check(W.equipped[13] == 2000 and W.equipped[8] == 1006, "Riding equipped before combat")
+
+	W.combat = true
+	W.Fire("PLAYER_REGEN_DISABLED")
+	W.mounted = false
+	W.Tick(3)
+	Check(not O:WearingOutfit(riding), "the dismount removed Riding from the outfit stack")
+	Check(W.equipped[13] == 2000 and W.equipped[8] == 1006, "no equipment changed in combat")
+
+	local equip = W.Fakes.EquipCursorItem
+	local attempts, bootAttempts = 0, 0
+	W.Fakes.EquipCursorItem = function(slot)
+		if slot == 13 then
+			attempts = attempts + 1
+			if attempts == 1 then return end
+		elseif slot == 8 then
+			bootAttempts = bootAttempts + 1
+		end
+		return equip(slot)
+	end
+	W.combat = false
+	W.Fire("PLAYER_REGEN_ENABLED")
+	W.Tick(7)
+	W.Fakes.EquipCursorItem = equip
+	Check(W.equipped[13] == 1014 and W.equipped[8] == 1005, "regular trinket and boots return")
+	Check(attempts == 2 and bootAttempts == 1, "only the refused trinket swap was tried again")
+	O:DeleteOutfit(riding)
+end
 -- Swapping between two complete outfits in combat, with Outfitter open (so the one put
 -- on is selected): the weapons going on are expected, not gear you changed yourself, so
 -- nothing is written into either outfit, no temporary outfit goes on top, and an old

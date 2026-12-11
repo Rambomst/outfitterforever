@@ -1630,7 +1630,14 @@ end
 function Outfitter:RegenEnabled(pEvent)
 	self:GamepadCombatEnded()
 	self:BeginEquipmentUpdate()
+	local vWasInCombat = self.InCombat
 	self.InCombat = false
+	if vWasInCombat then
+		self:UpdateMountedState()
+		if self.EquippedNeedsUpdate then
+			self.PostCombatEquipmentRetries = self.PostCombatEquipmentRetries or 0
+		end
+	end
 	local vWaited = next(self.CombatWaitOutfits) -- Forever: the outfits that waited are on now
 	self.CombatWaitOutfits = {}
 	self:EndEquipmentUpdate()
