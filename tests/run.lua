@@ -29,6 +29,17 @@ do
 		failures = failures + result
 	end
 end
+-- Items moving between the two ring slots, trinket slots or hands
+do
+	local runner = assert(loadfile("tests/swaps.lua"))
+	local ok, result = pcall(runner)
+	if not ok then
+		print("Swap tests crashed: " .. tostring(result))
+		failures = failures + 1
+	else
+		failures = failures + result
+	end
+end
 -- A druid's form outfits (issue #13)
 do
 	local runner = assert(loadfile("tests/druid.lua"))
@@ -46,17 +57,6 @@ do
 	local ok, result = pcall(runner)
 	if not ok then
 		print("Paladin tests crashed: " .. tostring(result))
-		failures = failures + 1
-	else
-		failures = failures + result
-	end
-end
--- Items moving between the two ring slots, trinket slots or hands
-do
-	local runner = assert(loadfile("tests/swaps.lua"))
-	local ok, result = pcall(runner)
-	if not ok then
-		print("Swap tests crashed: " .. tostring(result))
 		failures = failures + 1
 	else
 		failures = failures + result
